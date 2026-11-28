@@ -1,3 +1,8 @@
+---
+id: desktop-gui
+type: feature-spec
+---
+
 # Feature Spec: Desktop GUI shell
 
 ## Status

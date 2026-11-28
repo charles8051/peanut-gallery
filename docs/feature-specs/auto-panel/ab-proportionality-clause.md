@@ -1,3 +1,8 @@
+---
+id: auto-panel-ab-proportionality-clause
+type: guide
+---
+
 # Panel feedback loop: the proportionality clause, A/B'd against the scaffolding-runaway case
 
 **Date:** 2026-08-07 · **Feature:** [Auto panel](spec.md) ·

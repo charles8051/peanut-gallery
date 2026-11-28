@@ -1,0 +1,26 @@
+{
+  "requireFrontmatter": true,
+  "baseline": ".docket-baseline.txt",
+  "frontmatterExempt": [
+    {
+      "path": "README.md",
+      "reason": "The repository landing page; GitHub would show the frontmatter as a table above the title."
+    },
+    {
+      "path": "CONTRIBUTING.md",
+      "reason": "GitHub links it from the new-issue and new-PR pages and would show the frontmatter as a table."
+    },
+    {
+      "path": "SECURITY.md",
+      "reason": "GitHub shows it as the security policy and would render the frontmatter as a table."
+    },
+    {
+      "path": ".github/",
+      "reason": "Issue and PR templates carry GitHub's own frontmatter or are pasted into new PRs; the review instructions are read verbatim by the action."
+    },
+    {
+      "path": "docs/templates/",
+      "reason": "Templates are copied to start a new doc, which takes its own id."
+    }
+  ]
+}

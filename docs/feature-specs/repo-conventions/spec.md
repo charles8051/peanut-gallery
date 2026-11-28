@@ -1,3 +1,8 @@
+---
+id: repo-conventions
+type: feature-spec
+---
+
 # Feature Spec: Repo conventions
 
 ## Status

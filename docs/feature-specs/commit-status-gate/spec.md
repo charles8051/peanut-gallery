@@ -1,3 +1,8 @@
+---
+id: commit-status-gate
+type: feature-spec
+---
+
 # Feature Spec: Commit-status gate
 
 ## Status

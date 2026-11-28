@@ -1,3 +1,8 @@
+---
+id: adr-0003
+type: adr
+---
+
 # ADR 0003: The prompt channel is the trust boundary
 
 ## Status

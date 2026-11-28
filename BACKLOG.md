@@ -1,3 +1,8 @@
+---
+id: backlog
+type: guide
+---
+
 # Backlog
 
 Work for this repo is tracked as **GitHub Issues**, not in this file.

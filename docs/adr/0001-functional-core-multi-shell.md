@@ -1,3 +1,8 @@
+---
+id: adr-0001
+type: adr
+---
+
 # ADR 0001: One pure core, projected to multiple shells
 
 ## Status

@@ -1,3 +1,8 @@
+---
+id: desktop-gui-adr
+type: feature-adr
+---
+
 # ADR — Desktop GUI shell
 
 **Status:** Draft

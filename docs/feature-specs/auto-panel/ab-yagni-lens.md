@@ -1,3 +1,8 @@
+---
+id: auto-panel-ab-yagni-lens
+type: guide
+---
+
 # Auto panel: A/B evaluation (the `yagni` meta-prompt hint)
 
 **Date:** 2026-08-07 · **Change under test:** [#151](https://github.com/charles8051/peanut-gallery/pull/151) ·

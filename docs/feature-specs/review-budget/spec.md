@@ -1,3 +1,8 @@
+---
+id: review-budget
+type: feature-spec
+---
+
 # Review budget: two nested time budgets + the non-greedy temperature floor
 
 **Status:** Implemented · **Issue:** resolves [#133](https://github.com/charles8051/peanut-gallery/issues/133) (builds on #117, #127/#128)

@@ -1,3 +1,8 @@
+---
+id: auto-panel-ab-local-inference
+type: guide
+---
+
 # A/B evaluation: cloud finders vs a local V100
 
 **Date:** 2026-07-24 · **Feature:** [Auto panel](spec.md) · [ADR](adr.md) ·

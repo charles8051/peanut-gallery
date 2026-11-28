@@ -1,3 +1,8 @@
+---
+id: persona-management
+type: feature-spec
+---
+
 # Feature Spec: Persona management
 
 ## Status

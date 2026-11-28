@@ -1,3 +1,8 @@
+---
+id: conversation-modes
+type: feature-spec
+---
+
 # Feature Spec: Conversation modes (one-shot review)
 
 ## Status

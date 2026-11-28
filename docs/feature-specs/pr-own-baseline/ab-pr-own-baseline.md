@@ -1,3 +1,8 @@
+---
+id: pr-own-baseline-ab-pr-own-baseline
+type: guide
+---
+
 # The pull request's own baseline: A/B evaluation (stages 1, 2, 2R and the crowd-out cell)
 
 **Date:** 2026-08-23 · **Change under test:** [`claude/pg-pr-own-baseline`](https://github.com/charles8051/peanut-gallery/tree/claude/pg-pr-own-baseline) ·

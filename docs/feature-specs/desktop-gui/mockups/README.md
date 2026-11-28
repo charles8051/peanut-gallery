@@ -1,3 +1,8 @@
+---
+id: mockups-readme
+type: guide
+---
+
 # Desktop GUI mockups
 
 Durable, self-contained HTML mockups of `PeanutGallery.Desktop` — the design reference
