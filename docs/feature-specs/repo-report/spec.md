@@ -1,3 +1,8 @@
+---
+id: repo-report
+type: feature-spec
+---
+
 # Feature Spec: Repository review report
 
 ## Status

@@ -1,3 +1,8 @@
+---
+id: roadmap
+type: guide
+---
+
 # Roadmap
 
 Peanut Gallery grows by adding **shells** around a frozen pure core, and by

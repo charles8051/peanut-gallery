@@ -1,0 +1,6 @@
+# docket baseline: known errors, one identity per line (Code::Path::Subject).
+# Regenerate with `docket baseline`. A check fails on an error that is not listed.
+DK020::docs/templates/feature-spec.md::../../INDEX.md
+DK020::docs/templates/feature-spec.md::../../adr/0001-functional-core-multi-shell.md
+DK020::docs/templates/feature-spec.md::adr.md
+DK020::docs/templates/service-spec.md::[parameters]

@@ -1,0 +1,28 @@
+name: docs
+
+# The docs gate (charles8051/docket): every markdown link and [[ref]] resolves, and every doc carries an id and type.
+# It compares with the revision the change lands on and fails only on errors that revision does not have and
+# .docket-baseline.txt does not list. No decision id there may be deleted, renumbered or moved to another doc.
+# Settings are in .docket.json.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: docs-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  docket:
+    # GitHub-hosted, so a fork PR never reaches a self-hosted runner. The check needs no secrets.
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      # Pinned to the commit, not the tag, so a moved tag cannot change what runs here.
+      - uses: charles8051/docket@68328fe22afe1b91ac6d699460df694b9bf553ff # main after v0.5.0

@@ -1,3 +1,8 @@
+---
+id: conversational-reviewer
+type: feature-spec
+---
+
 # Feature Spec: Conversational reviewer
 
 ## Status

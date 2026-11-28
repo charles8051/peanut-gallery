@@ -1,3 +1,8 @@
+---
+id: github-pr-review
+type: feature-spec
+---
+
 # Feature Spec: GitHub PR review (the CI/workflow shell)
 
 ## Status

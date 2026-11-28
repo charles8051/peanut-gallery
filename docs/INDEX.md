@@ -1,3 +1,8 @@
+---
+id: docs-index
+type: index
+---
+
 # Peanut Gallery Documentation Index
 
 > **Read this first.** It maps every question to the document that answers it, and
@@ -27,6 +32,7 @@ Templates to copy: [`templates/feature-spec.md`](templates/feature-spec.md),
 | What is Peanut Gallery / how do I add it to a repo? | [`/README.md`](../README.md) |
 | Why one pure core projected to many shells? | [`adr/0001-functional-core-multi-shell.md`](adr/0001-functional-core-multi-shell.md) |
 | What's built and what's next (engine, server, desktop GUI)? | [`roadmap.md`](roadmap.md) |
+| How are doc ids, `Decision N` ids and links checked? | the `docs` workflow runs [docket](https://github.com/charles8051/docket) with [`/.docket.json`](../.docket.json); [`/.docket-baseline.txt`](../.docket-baseline.txt) lists the known errors |
 | How does a config become a set of reviews? | `ReviewPlanner.Plan` in [`src/PeanutGallery.Core`](../src/PeanutGallery.Core/ReviewPlanner.cs) |
 | How does a review actually call a model? | [`feature-specs/engine-reviewer/spec.md`](feature-specs/engine-reviewer/spec.md) |
 | How does it run automatically on a PR? | [`feature-specs/github-pr-review/spec.md`](feature-specs/github-pr-review/spec.md) |

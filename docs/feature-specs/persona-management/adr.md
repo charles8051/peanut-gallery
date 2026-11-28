@@ -1,3 +1,8 @@
+---
+id: persona-management-adr
+type: feature-adr
+---
+
 # ADR — Persona management
 
 **Status:** Draft

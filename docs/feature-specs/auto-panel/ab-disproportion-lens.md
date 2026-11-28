@@ -1,3 +1,8 @@
+---
+id: auto-panel-ab-disproportion-lens
+type: guide
+---
+
 # Auto panel: A/B evaluation (the `disproportion` meta-prompt hint)
 
 **Date:** 2026-08-07 · **Feature:** [Auto panel](spec.md) ·

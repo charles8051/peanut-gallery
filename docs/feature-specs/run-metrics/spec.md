@@ -1,3 +1,8 @@
+---
+id: run-metrics
+type: feature-spec
+---
+
 # Run metrics: persistent per-run telemetry + a dogfooding report
 
 **Status:** Implemented · **Issue:** resolves [#62](https://github.com/charles8051/peanut-gallery/issues/62)

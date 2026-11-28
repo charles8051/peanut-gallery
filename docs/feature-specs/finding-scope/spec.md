@@ -1,3 +1,8 @@
+---
+id: finding-scope
+type: feature-spec
+---
+
 # Finding scope: introduced by this change, or inherited from the code around it
 
 **Status:** **NOT SHIPPED** — built, measured, and rejected on the evidence. No `Scope` field exists

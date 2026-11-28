@@ -1,3 +1,8 @@
+---
+id: await-review
+type: feature-spec
+---
+
 # Feature Spec: `await-review` — blocking on this push's review
 
 ## Status

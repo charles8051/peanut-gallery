@@ -1,3 +1,8 @@
+---
+id: auto-panel-adr
+type: feature-adr
+---
+
 # ADR — Auto panel (orchestrator-generated adversarial personas)
 
 **Status:** Draft

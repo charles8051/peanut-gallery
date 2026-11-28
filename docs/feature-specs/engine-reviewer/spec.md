@@ -1,3 +1,8 @@
+---
+id: engine-reviewer
+type: feature-spec
+---
+
 # Feature Spec: Engine reviewer (real model-backed reviews)
 
 ## Status

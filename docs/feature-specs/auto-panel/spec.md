@@ -1,3 +1,8 @@
+---
+id: auto-panel
+type: feature-spec
+---
+
 # Feature Spec: Auto panel (orchestrator-generated adversarial personas)
 
 ## Status

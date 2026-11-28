@@ -1,3 +1,8 @@
+---
+id: pr-own-baseline
+type: feature-spec
+---
+
 # The pull request's own baseline: what a continued turn may call established
 
 **Status:** implemented and **measured; NOT cleared to ship on the protocol as written — gate 4

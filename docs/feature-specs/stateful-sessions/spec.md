@@ -1,3 +1,8 @@
+---
+id: stateful-sessions
+type: feature-spec
+---
+
 # Feature Spec: Stateful PR review sessions
 
 ## Status

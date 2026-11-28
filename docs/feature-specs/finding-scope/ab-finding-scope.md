@@ -1,3 +1,8 @@
+---
+id: finding-scope-ab-finding-scope
+type: guide
+---
+
 # Finding scope: A/B evaluation (the `scope` field)
 
 **Date:** 2026-08-23 · **Change under test:** [`claude/pg-finding-scope`](https://github.com/charles8051/peanut-gallery/pull/174) ·

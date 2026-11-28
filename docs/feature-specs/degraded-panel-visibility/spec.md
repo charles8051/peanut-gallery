@@ -1,3 +1,8 @@
+---
+id: degraded-panel-visibility
+type: feature-spec
+---
+
 # Degraded-panel visibility: make a partial review visible at decision time
 
 **Status:** Implemented (options 2 + 3) · **Issue:** resolves [#130](https://github.com/charles8051/peanut-gallery/issues/130)

@@ -1,3 +1,8 @@
+---
+id: adr-readme
+type: index
+---
+
 # Architecture Decision Records
 
 Numbered, cross-cutting decisions for Peanut Gallery — the horizontal choices no

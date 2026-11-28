@@ -1,3 +1,8 @@
+---
+id: opt-out
+type: feature-spec
+---
+
 # Feature Spec: Per-PR opt-out
 
 ## Status

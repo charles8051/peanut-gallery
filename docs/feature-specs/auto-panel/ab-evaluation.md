@@ -1,3 +1,8 @@
+---
+id: auto-panel-ab-evaluation
+type: guide
+---
+
 # Auto panel: A/B evaluation (fixed vs auto)
 
 **Date:** 2026-07-23 · **Issue:** [#70](https://github.com/charles8051/peanut-gallery/issues/70) ·

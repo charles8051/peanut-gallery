@@ -1,3 +1,8 @@
+---
+id: large-diffs
+type: feature-spec
+---
+
 # Feature Spec: Large-diff handling
 
 ## Status
