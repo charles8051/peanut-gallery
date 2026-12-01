@@ -96,7 +96,7 @@ public static class SnapshotBuilder
             if (!CommentTrust.CarriesState(c)) continue;
             var id = CommentSync.PersonaIdOf(c.Body);
             if (id is null) continue;
-            var session = SessionCodec.Extract(c.Body);
+            var session = SessionCodec.Extract(c.Body); // [[desktop-gui-adr/D2]]
             if (session is not null) list.Add(new PersonaSession(id, session));
         }
 
