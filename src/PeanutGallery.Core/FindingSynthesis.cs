@@ -106,7 +106,7 @@ public static class FindingSynthesis
 	/// because two reviewers describing one issue rarely punctuate it identically - but nothing
 	/// looser than that, so distinct issues are never fused.
 	/// </summary>
-	private static string KeyOf(Finding f) =>
+	private static string KeyOf(Finding f) => // [[auto-panel-adr/D7]]
 		$"{f.File.ToLowerInvariant()}|{f.Line}|{NormalizeTitle(f.Title)}";
 
 	private static string NormalizeTitle(string title)

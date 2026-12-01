@@ -34,7 +34,7 @@ public static class PersonaResolution
         var winner = new Dictionary<string, ScopedPersona>();
         foreach (var p in builtIn) winner[p.Id] = new ScopedPersona(p, PersonaScope.BuiltIn);
         foreach (var p in library) winner[p.Id] = new ScopedPersona(p, PersonaScope.Library);
-        foreach (var p in repo) winner[p.Id] = new ScopedPersona(p, PersonaScope.Repo);
+        foreach (var p in repo) winner[p.Id] = new ScopedPersona(p, PersonaScope.Repo); // [[persona-management-adr/D1]]
 
         // Stable, readable order: by scope (built-in, library, repo) then id.
         var result = new List<ScopedPersona>(winner.Values);

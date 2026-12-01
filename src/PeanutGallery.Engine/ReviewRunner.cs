@@ -177,7 +177,7 @@ public static class ReviewRunner
         // The pin rides EVERY rendered body, not just the turn that created it: a comment update
         // replaces the whole body, so writing the pin once would lose it on the next push and the
         // orchestrator would run again - exactly the churn freezing exists to prevent.
-        string WithPin(string body) => pin is null ? body : PanelCodec.Embed(body, pin);
+        string WithPin(string body) => pin is null ? body : PanelCodec.Embed(body, pin); // [[auto-panel-adr/D2]]
 
         // Each persona's starting session, resolved once up front. Hoisted out of the fan-out
         // because the conversation branch below has to know whether ANYONE still needs to look at
@@ -191,7 +191,7 @@ public static class ReviewRunner
             // Find, not For: For() manufactures a fresh session for a persona the blob does not
             // carry, which would satisfy this ?? chain and skip the legacy fallback - dropping the
             // history of a persona that has a per-persona comment but is missing from the blob.
-            p => panelSession?.Find(p.Id)
+            p => panelSession?.Find(p.Id) // [[auto-panel-adr/D8]]
                 ?? (FindExistingBody(req.Existing, p.Id) is { } body ? SessionCodec.Extract(body) : null)
                 ?? ReviewSession.Initial,
             StringComparer.OrdinalIgnoreCase);
