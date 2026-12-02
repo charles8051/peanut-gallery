@@ -57,15 +57,24 @@ One unit of review input.
 | `id` | Stable id, for example `peanut-gallery#82@1a4bddf` |
 | `repo`, `pr` | Source pull request |
 | `baseSha`, `headSha` | Merge base and the head under review. The diff is `baseSha..headSha`. |
-| `origin` | `first-push` (`headSha` is the PR's first-pushed commit) or `seeded` (see below) |
+| `origin` | `first-push` (`headSha` is the PR's first-pushed commit), `pre-review` (`headSha` is the last commit before any review feedback, as imported benchmarks define it), or `seeded` (see below) |
 | `seededFrom` | For a seeded case only: the source PR's first-pushed head, its merged head, and the seed patch applied to the merged head |
 | `intent` | PR title and body as first written. Both arms see the same text. |
 | `defects` | Known defects present at `headSha` (see below) |
+| `knownFalse` | Claims about this diff that a human has confirmed are wrong (see below) |
 | `exposure` | `public` or `private`. Gates which arms may see the case. |
 | `tags` | Free labels: language, size bucket, domain |
 
-A `Defect` has a file, a line range at `headSha`, a one-sentence description, a severity, and a
-`source`:
+A `Defect` has these fields:
+
+| Field | Meaning |
+|---|---|
+| `file`, `lines` | Location at `headSha` |
+| `description` | One sentence, plus an optional justification |
+| `severity` | `info`, `minor`, `major` or `critical`, the scale Peanut Gallery findings use. An imported defect keeps its original value in `severityRaw`. |
+| `scope` | `introduced` (this PR added it), `exacerbated` (this PR made an existing problem worse), or `pre-existing` |
+| `tags` | Per-defect labels: `category`, `difficulty`, `context` (`diff-only`, `diff-plus-related`, `repo`) |
+| `source`, `producer` | How it was found (table below). `producer` names the reviewer or tool that first raised it, when one did. |
 
 | Source | How it is found | Bias |
 |---|---|---|
@@ -73,6 +82,16 @@ A `Defect` has a file, a line range at `headSha`, a one-sentence description, a 
 | `review-caught` | A finding from the PR's own review that changed code before merge | Favours whichever reviewer was on the PR. Tagged so an analysis can exclude it. |
 | `seeded` | A bug deliberately injected into a clean merged diff | None, but synthetic |
 | `adjudicated` | A novel finding from an earlier experiment, confirmed by a human | Grows the ground truth over time |
+| `benchmark` | A finding raised by another reviewer or tool, labelled by an external benchmark's maintainers | Favours reviewers that resemble the producers. `producer` is kept so an analysis can exclude or stratify by it. |
+
+Recall counts only `introduced` and `exacerbated` defects. A `pre-existing` defect that an arm reports
+is scored as a true finding, not as a miss when absent. The `context` tag lets a report compare arms
+only on the defects their context could reach. A diff-tier persona is not charged for missing a
+defect tagged `repo`.
+
+A **known-false** entry has the same location and description fields as a defect, plus the reason it
+is wrong. A candidate finding that the matcher pairs with a known-false entry is labelled `noise`
+without going to the human queue. Imported benchmarks that label false positives supply these.
 
 A seeded defect does not exist at any real commit. A seeded case therefore has `origin: seeded`, and
 its `headSha` is a synthetic commit: the seed patch applied on top of the source PR's merged head.
@@ -218,11 +237,12 @@ A ladder, each verdict cached by content hash:
 
 1. **Location.** A finding whose cited file matches and whose line range overlaps the defect within a
    window is a likely match. Location orders the work. It never rules a pairing out.
-2. **Semantic matcher.** A fixed, strong judge model decides whether a finding describes a defect.
-   Every finding is checked against every defect in its case, likely matches first. A finding that
-   cites a nearby call site or a broader range can still match. Cases carry few defects, so this
-   stays cheap. The judge runs at temperature 0, and its prompt is part of the scoring config hash.
-3. **Human adjudication.** Findings that match no defect go to a queue. A human marks each as
+2. **Semantic matcher.** A fixed, strong judge model decides whether a finding describes a defect
+   or a known-false entry. Every finding is checked against every defect and known-false entry in
+   its case, likely matches first. A finding that cites a nearby call site or a broader range can
+   still match. The judge runs at temperature 0, and its prompt is part of the scoring config hash.
+   A finding matched to a known-false entry is labelled `noise` and stops here.
+3. **Human adjudication.** Findings that match neither go to a queue. A human marks each as
    `true-novel`, `noise`, or `duplicate-of`. A `true-novel` label becomes an `adjudicated` defect in
    the next corpus version.
 
@@ -238,7 +258,7 @@ again, because ground truth is per case. The label cache and the adjudication qu
 
 | Metric | Definition |
 |---|---|
-| Recall | Known defects matched / known defects, severity-weighted and unweighted |
+| Recall | Matched / known `introduced` and `exacerbated` defects, severity-weighted and unweighted, sliceable by defect tag, `source` and `producer` |
 | Precision | Matched + `true-novel` / all posted findings, over adjudicated findings |
 | Novel true positives | Count of `true-novel` per case |
 | Noise | Posted `noise` findings per case, reported separately on clean controls |
@@ -289,7 +309,8 @@ correct for it.
 - `PeanutConfig` gains an optional `Verifier` model. Absent means the current behaviour: the
   reviewer's own model.
 - `Eval.Core`: `ExperimentPlan.Expand`, `ExposureGate.Check`, `Matcher.Locate`, `Metrics.Compute`,
-  `VarianceDecomposition.Fit`, `Bootstrap.Interval`. All are total functions over values.
+  `VarianceDecomposition.Fit`, `Bootstrap.Interval`, `ReviewBenchImport.Map`. All are total
+  functions over values.
 
 ## Shell changes
 
@@ -323,6 +344,7 @@ correct for it.
 ```
 peanut-gallery eval corpus add    --repo <owner/repo> --pr <n> [--defect file:lines:desc] --store <dir>
 peanut-gallery eval corpus trace  --repo <owner/repo> --since <date> --store <dir>   # fix-traced candidates
+peanut-gallery eval corpus import reviewbench --checkout <ReviewBench clone> --store <dir>
 peanut-gallery eval plan          <experiment.json> --store <dir>
 peanut-gallery eval run           <experiment.json> --store <dir> [--max-usd <n>]
 peanut-gallery eval score         <run-id> --store <dir>
@@ -331,6 +353,32 @@ peanut-gallery eval report        <run-id> --store <dir> > report.md
 ```
 
 `corpus trace` only proposes cases. A human confirms each defect before it enters a manifest.
+
+## Imported benchmarks
+
+`corpus import` turns a public benchmark into cases. Importing is a pure mapping from the benchmark's
+files to `Case` values, plus the usual snapshot step. The first importer is
+[ReviewBench](https://github.com/review-bench/ReviewBench): 219 public PRs, each with a
+human-audited set of findings labelled true or false positive.
+
+| ReviewBench | Case / Defect |
+|---|---|
+| `pr_key` | `id` |
+| `nwo`, `pr_number`, `title`, `body` | `repo`, `pr`, `intent` |
+| `base`, `head` | `baseSha`, `headSha`, with `origin: pre-review` |
+| `language`, change size | case `tags` |
+| mirror repo `review-bench/<owner>_<repo>` | the source the snapshot fetches from |
+| (all public) | `exposure: public` |
+| finding with `tp_fp: tp` | a `Defect` with `source: benchmark` and `producer` copied |
+| finding with `tp_fp: fp` | a `knownFalse` entry, its justification as the reason |
+| `scope`: `introduced-by-pr`, `exacerbated-by-pr`, `pre-existing` | `introduced`, `exacerbated`, `pre-existing`. `unrelated` findings are dropped. |
+| `severity`: `low`, `medium`, `high` | `minor`, `major`, `critical`, with the original in `severityRaw` |
+| `category`, `difficulty`, `context_required` | defect `tags`. `context_required` maps to `context`: `diff-only`, `diff-plus-related`, `repo`. |
+
+The import is versioned by the ReviewBench commit it read. Its ground truth is the deduplicated
+union of what earlier reviewers and tools found, so its recall measures agreement with those
+producers. The report shows recall by `producer`, and an experiment can exclude producers that share
+a model family with an arm under test.
 
 ## Requirements
 
@@ -343,6 +391,8 @@ peanut-gallery eval report        <run-id> --store <dir> > report.md
 - [ ] A `private` case never reaches an arm that requires `public`. Enforced in core, tested.
 - [ ] `PromptSet.Default` reproduces today's requests byte for byte.
 - [ ] `crossed-stages` reuses each stored panel across every reviewer level.
+- [ ] Importing ReviewBench yields one case per manifest entry, and every golden finding becomes
+      exactly one defect, one known-false entry, or one counted drop.
 - [ ] Every report states trials per cell, the matcher's kappa, and each arm's context.
 - [ ] Acceptance: the [auto-panel A/B](../auto-panel/ab-evaluation.md) and the
       [disproportion-lens A/B](../auto-panel/ab-disproportion-lens.md) re-run from experiment files,
@@ -354,8 +404,10 @@ peanut-gallery eval report        <run-id> --store <dir> > report.md
    cases earlier A/Bs used. Acceptance test: reproduce the auto-panel A/B.
 2. `PromptSet`, brief overrides, frozen panels, and the `crossed-stages` design.
 3. Scoring ladder, adjudication queue, matcher calibration, metrics, and `eval report`.
-4. `corpus trace` and the fix-traced corpus.
-5. External arms, starting with the CodeRabbit CLI adapter.
+4. `corpus import reviewbench`. It gives the first large public corpus, with known-false entries
+   that keep adjudication small.
+5. `corpus trace` and the fix-traced corpus.
+6. External arms, starting with the CodeRabbit CLI adapter.
 
 ## Out of scope
 

@@ -70,9 +70,12 @@ produced the same panel would share one reviewer sample.
 
 ## Decision 5: Ground truth is graded by source, and scorer agreement is reported
 
-Every defect records how it was found (`fix-traced`, `review-caught`, `seeded`, `adjudicated`).
-Analyses can exclude `review-caught` defects, which favour whichever reviewer was on the original
-PR. An automated matcher counts only after calibration against human labels, and its kappa appears
+Every defect records how it was found (`fix-traced`, `review-caught`, `seeded`, `adjudicated`,
+`benchmark`) and, where one exists, the producer that first raised it. Analyses can exclude
+`review-caught` defects, which favour whichever reviewer was on the original PR, and can stratify
+`benchmark` defects by producer, since they favour reviewers that resemble those producers.
+Confirmed false positives are kept as known-false entries, so the matcher can label a repeat of one
+as noise without a human. An automated matcher counts only after calibration against human labels, and its kappa appears
 next to every result that uses it.
 
 The local-inference A/B showed a judge that was anti-correlated with truth. An uncalibrated matcher
