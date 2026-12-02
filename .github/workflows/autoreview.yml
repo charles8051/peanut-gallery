@@ -25,7 +25,7 @@ permissions:
 #
 # queue: max — the default queue (single) holds one PENDING run per group and a newer one
 # cancels it, so push, comment, push could drop the middle run. With max, up to 100 runs
-# wait and every event gets its run. GitHub processes them roughly in the order they
+# wait, and within that limit every event gets its run. GitHub processes them roughly in the order they
 # started waiting but does not guarantee it. Nothing here depends on order: each run
 # reads the live head, and one whose head has since moved on early-exits green inside
 # the action (Supersession), so a deep queue drains quickly. Past 100 pending GitHub
