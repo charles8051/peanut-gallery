@@ -24,13 +24,19 @@ filter `ignoreGlobs`).
 `review-pr` checks the PR **before any model call** and skips (posts nothing, exits 0)
 when any of these match:
 - a skip **label** is present — default `peanut-gallery: skip` or `no-review`;
-- a **marker** appears in the PR **title or body** — default `[skip-review]` or
-  `[no-peanut-gallery]`;
+- a **marker** — default `[skip-review]` or `[no-peanut-gallery]` — appears in the PR
+  **title** outside a code span, or on a **body line of its own** (the trimmed line is exactly
+  the marker, case-insensitive) outside a fenced code block;
 - the PR is a **draft** and `drafts` is enabled (default **off** — drafts are reviewed).
 
 Enforced **in the action** (not the consumer workflow), so it works on every repo via
 `@main` and applies to both push- and comment-triggered runs. Pure `SkipPolicy.Evaluate`
 in Core; the shell reads the PR (labels / title / body / draft) and exits early.
+
+A marker mentioned in body prose, in a code span or in a fenced example does **not** skip:
+a PR that documents or changes the opt-out is exactly the PR that most needs review, and
+describing the marker used to perform it (#20). To opt out by text, put the marker on a line
+by itself, or in the title.
 
 A label is the recommended primary control: **add it to pause**, **remove it to resume**
 (review resumes on the next push or comment) — no commit needed.
@@ -49,7 +55,9 @@ Config (`peanut.json`, all optional; defaults apply when omitted):
 
 ## Tests
 
-Core: label (case-insensitive), title/body marker, draft on/off, no-signal, custom policy.
+Core: label (case-insensitive), title/body marker, draft on/off, no-signal, custom policy;
+a marker documented in body prose, a code span, a fence, a quote or a list item does not skip,
+nor does one in a title code span; a marker alone on a body line does.
 
 ## Related
 | Type | Link |
