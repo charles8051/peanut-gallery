@@ -87,27 +87,28 @@ runs:
   # own improvements. A deliberate trade, not a side effect to discover later.
   #
   # To rebuild from source instead, revert to 'Dockerfile'.
-  # Built from commit dea48a4, step 2 of the sequence above. Provenance, recorded on
+  # Built from commit 025b55c, step 2 of the sequence above. Provenance, recorded on
   # 2026-12-02:
-  #   `docker buildx imagetools inspect :main` -> Digest sha256:0a7dd1dc...,
+  #   `docker buildx imagetools inspect :main` -> Digest sha256:76e7c924...,
   #   MediaType application/vnd.oci.image.index.v1+json
-  #   package version 1684301534, created 2026-12-02T21:25:10Z
-  #   tags ["dea48a4d2fb54a1039d498cdade0c642c372add9", "main"]
+  #   package version 1684777727, created 2026-12-02T22:54:11Z
+  #   tags ["025b55c1d107d00b69fd37420a13eb8cdd44c7c0", "main"]
   # Both tags on one version is the check: it is simultaneously what :main resolves to
-  # and the build of dea48a4, with no second candidate. That commit is "fix(conversation):
-  # a failed reconcile leaves the comment unread for the next run (#83)", the tip of main,
+  # and the build of 025b55c, with no second candidate. That commit is "fix(sessions):
+  # keep a merge from the base out of a continued turn's delta (#95)", the tip of main,
   # with Build Image success on the push.
   #
-  # What this bump moves: between the previous pin's build (b388ee2) and dea48a4,
-  # `git log -- src action Dockerfile action.yml` names #81 (`init` scaffolds the default
-  # panel; a saved config no longer carries a derived `mentionTokens`) and #83 (a failed
-  # or unreadable reconcile leaves the triggering comment unread, so the next run retries
-  # it). #79 in that range is the previous pin bump.
+  # What this bump moves: between the previous pin's build (dea48a4) and 025b55c,
+  # `git log -- src action Dockerfile action.yml` names #93 (findings carried forward from
+  # a reviewer that missed the head are marked), #91 (agent-tier tool rounds capped),
+  # #88 (seedAndAuto does not pin a seed-only panel), #90 (await-review deprecated),
+  # #94 (diff-cap trim metric), #96 (code span and fence detection) and #95 (a merge from
+  # the base stays out of a continued turn's delta). #86 is the previous pin bump.
   #
   # The digest is the INDEX digest (application/vnd.oci.image.index.v1+json), not either
   # per-platform manifest under it. That is what `docker buildx imagetools inspect
   # <tag>` reports as `Digest:`, and what the previous pin used.
-  image: 'docker://ghcr.io/charles8051/peanut-gallery@sha256:0a7dd1dca9fd35cc1b855f51a38faa567d9e95175042c4826d83d526b477524f'
+  image: 'docker://ghcr.io/charles8051/peanut-gallery@sha256:76e7c9249f0d3600f867b7ae977b5de38a0882b10a77c28ba218f8e5ec10b610'
   env:
     GITHUB_TOKEN: ${{ inputs.github-token }}
     OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}

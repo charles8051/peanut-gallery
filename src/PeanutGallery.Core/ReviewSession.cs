@@ -28,6 +28,16 @@ public sealed record ReviewSession(
 
 	/// <summary><see cref="Dropped"/>, never null - sessions stored before this field existed have none.</summary>
 	public IReadOnlyList<string> DroppedTitles => Dropped ?? [];
+
+	/// <summary>
+	/// This session moved to <paramref name="headSha"/> without a model call, for a head that
+	/// brought nothing new from the pull request itself (a merge from the base whose files the PR
+	/// does not touch). Findings, summary and dropped titles stand as they were; only the reviewed
+	/// head, the turn and the comment watermark advance, so the next delta is measured from here and
+	/// the gate sees a review of this head.
+	/// </summary>
+	public ReviewSession CarriedTo(string headSha, long lastSeenCommentId) =>
+		this with { LastReviewedSha = headSha, Turn = Turn + 1, LastSeenCommentId = lastSeenCommentId };
 }
 
 /// <summary>

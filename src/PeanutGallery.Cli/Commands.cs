@@ -398,6 +398,13 @@ internal static class Commands
 	/// </summary>
 	public static async Task<int> AwaitReviewAsync(Args a)
 	{
+		// Deprecated (#73): the commit status gives the same verdict as an ordinary check, so there
+		// are two definitions of "the review is done" until this verb goes. Stderr only, so stdout
+		// and the exit codes that existing scripts branch on are unchanged.
+		Console.Error.WriteLine(
+			"await-review is deprecated: set `commit-status: true` on the action and require the "
+			+ "`peanut-gallery` check instead (see docs/feature-specs/commit-status-gate/spec.md).");
+
 		if (!int.TryParse(a.Require("pr"), out var pr))
 		{
 			throw new CliError($"--pr must be a number, got '{a.Get("pr")}'");
@@ -916,7 +923,11 @@ internal static class Commands
 					PanelPlanner: panelPlanner,
 					Publish: publishing ? PostAsync : null,
 					PersonaBudget: timeout,
-					Baseline: cumulative),
+					Baseline: cumulative,
+					// Same anchoring as the baseline, at the last reviewed commit instead of the head.
+					PriorBaselineSource: offlineDiff is null && gh is not null && !string.IsNullOrEmpty(baseRef)
+						? async (sha, _) => Diff.Parse(await gh.GetCompareDiffAsync(owner, repoSlug, baseRef, sha))
+						: null),
 				log: Console.Error.WriteLine);
 		}
 		catch (DiffTooLargeException e)
@@ -950,10 +961,14 @@ internal static class Commands
 		// run's cumulative diff resolved above - per-persona deltas are relative to each persona's
 		// own session, so none of them is the PR's size - and is simply absent if that resolve failed.
 		DiffShape? shape = cumulative is null ? null : DiffShape.Of(cumulative);
+		// The trim from the same diff, under the same policy the runner applies: what a first-turn
+		// review of this PR at this head is sent, whichever turn this run was for any one persona.
+		// Measure is total: it sits before the final write and the gate status, which it must not block.
+		var trim = DiffTrim.Measure(cumulative, config.Filter ?? DiffFilterPolicy.Default);
 
 		var metrics = MetricsCollector.From(run, new RunContext(
 			$"{owner}/{repoSlug}", pr, Sha.Short(headSha),
-			DateTimeOffset.UtcNow.ToString("O"), (config.Panel ?? PanelMode.Fixed).ToString(), shape));
+			DateTimeOffset.UtcNow.ToString("O"), (config.Panel ?? PanelMode.Fixed).ToString(), shape, trim));
 		var metricsLine = MetricsCodec.WriteLine(metrics);
 		Console.WriteLine("PG_METRICS " + metricsLine);
 

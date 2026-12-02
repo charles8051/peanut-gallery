@@ -126,7 +126,10 @@ public static class ReviewOrchestrator
                     RemoteRepoContext.ReadFileContextAsync(gh, owner, repo, headSha, paths, contextCache, token),
                 Conventions: conventions,
                 PanelPlanner: BuildPanelPlanner(config, reviewer, log),
-                Baseline: baseline),
+                Baseline: baseline,
+                PriorBaselineSource: baseRef.Length == 0
+                    ? null
+                    : async (sha, c) => Diff.Parse(await gh.GetCompareDiffAsync(owner, repo, baseRef, sha, c))),
             log, ct);
 
         return new ReviewPreview(panelRepo, headSha, existing, result, usedDefault);

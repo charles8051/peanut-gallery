@@ -39,6 +39,7 @@ Auto-merge then waits until the panel has reported the head commit with nothing 
 - [x] A skip label or marker posts `success`. A skipped draft posts `pending`.
 - [x] A fork refusal and a superseded run post nothing.
 - [x] `await-review` and the gate derive their outcome from the same `ReviewVerdict`.
+- [x] The documented way to wait on the review. `await-review` is deprecated in its favour (#73).
 
 ## Why a status and not the job's check run
 
@@ -53,8 +54,9 @@ green. A commit status is written against a SHA, so either trigger can set it.
 |---|---|---|
 | Review starts | `pending` | `Reviewing <sha>` |
 | Whole panel reported, board empty | `success` | `No findings at <sha>` |
-| Board carries findings | `failure` | `Findings to address at <sha>` |
+| Board carries findings raised at `<sha>` | `failure` | `Findings to address at <sha>` |
 | Board empty, a reviewer did not report | `error` | `Partial review at <sha>: …` |
+| Only findings carried from a reviewer that did not review `<sha>` | `error` | `Partial review at <sha>: …` |
 | No reviewer reached the head | `error` | `No reviewer reported <sha>` |
 | Config uses `perPersona` comments | `error` | asks for `"comment": "panel"` |
 | Skip label or marker | `success` | `Review skipped: <reason>` |
@@ -116,6 +118,9 @@ appears and the merge stays blocked.
   push or comment.
 - A job killed by its `timeout-minutes` leaves the status `pending`. Re-running the job
   settles it.
+- A comment run on an unchanged head leaves the earlier verdict standing until it posts
+  `pending`, and for good if it throws before that post, so branch protection does not
+  wait for a same-commit re-review.
 - Fork PRs get no status: their token cannot write one, and they are not reviewed. With the
   context required, a fork PR merges only by admin bypass.
 - The gate does not stop authors with push access. On `pull_request`, a same-repo PR runs
@@ -128,5 +133,5 @@ appears and the merge stays blocked.
 | Type | Link |
 |------|------|
 | Docs index | [`docs/INDEX.md`](../../INDEX.md) |
-| The waiter that shares the verdict | [`await-review/spec.md`](../await-review/spec.md) |
+| The deprecated waiter that shares the verdict | [`await-review/spec.md`](../await-review/spec.md) |
 | Degraded panels | [`degraded-panel-visibility/spec.md`](../degraded-panel-visibility/spec.md) |
