@@ -121,6 +121,7 @@ An external arm declares the exposure it needs. A third-party service needs `pub
   "controls": ["panel:oracle", "panel:random"],
   "external": ["coderabbit-cli"],
   "scoring": "scoring/default.json",
+  "sampleSet": "orchestrator-vs-reviewer-01",  // optional; defaults to id
   "budget": { "maxUsd": 120, "maxCalls": 4000 },
   "hypotheses": [
     "reviewer.model explains more recall variance than orchestrator.model"
@@ -290,8 +291,11 @@ correct for it.
   only cache the whole loop. The harness passes `ChatClientReviewer` its own `clientFactory`, which
   places a recording and caching client beneath `UseFunctionInvocation`. Each model turn is then
   recorded and cached on its own. Tool results are deterministic, because tools read the case bundle.
-- **Cache key.** `hash(model, sampling, messages, tools, runCoordinates)`. The run coordinates are
-  the case id, cell id, orchestrator-trial index and reviewer-trial index. Two orchestrator trials
+- **Cache key.** `hash(sampleSet, model, sampling, messages, tools, runCoordinates)`. `sampleSet`
+  defaults to the experiment id and is stable across resume. A replication takes a new `sampleSet`,
+  so it draws fresh samples instead of replaying the first run. Experiments that should share
+  samples, such as one that adds a factor to an earlier one, name the same `sampleSet` explicitly.
+  The run coordinates are the case id, cell id, orchestrator-trial index and reviewer-trial index. Two orchestrator trials
   that happen to produce identical panels still get distinct reviewer samples. The coordinates are
   derived from the expanded plan, so they are the same on resume. An interrupted experiment resumes
   without paying twice, and a re-score is free.

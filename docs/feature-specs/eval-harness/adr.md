@@ -56,8 +56,10 @@ The cache sits at the `IChatClient` seam, beneath the tool-invocation loop, so e
 cached on its own. An `IReviewer` wrapper would see a repo-tier tool loop as one call and could not
 resume it partway.
 
-The cache key is the hash of model, sampling parameters, messages, tools and the run coordinates:
-case, cell, orchestrator trial and reviewer trial. A resumed experiment re-issues nothing that
+The cache key is the hash of a sample namespace, model, sampling parameters, messages, tools and the
+run coordinates: case, cell, orchestrator trial and reviewer trial. The namespace defaults to the
+experiment id. Sharing samples across experiments is opt-in, so a replication never silently replays
+an earlier run. A resumed experiment re-issues nothing that
 succeeded. Re-scoring never calls a reviewer.
 
 The coordinates are in the key on purpose. Without the trial indexes, five "trials" of a cell would
