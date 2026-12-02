@@ -68,6 +68,39 @@ annotations are all posted — so a repo that opts in still gets the full adviso
 check its branch-protection gate can require. Unset/blank/`0`/`false` is the safe default: advisory,
 green.
 
+### Carried-forward findings are marked, not mixed in ([#38](https://github.com/charles8051/peanut-gallery/issues/38))
+
+A reviewer that did not report this head keeps its earlier findings on the board (#102), so a
+partial panel never quietly shrinks. Those findings are claims about the commit that reviewer last
+read, not about the head. Rendered like the rest, a clean head could lead with criticals that a
+later push had already fixed, and the only clue was a muted `_Did not report_` line.
+
+The rule is keyed on the session, not on the outcome: a persona's standing findings are
+**carried** when its session's `LastReviewedSha` is not the head (`PersonaFindings.CarriedFrom`).
+An unchanged persona already reviewed the head, so its findings are not carried. After the merge a
+finding counts as carried only if **every** persona that raised it is carried, because one reviewer
+re-raising it at the head makes it a finding about the head (`AttributedFinding.CarriedFrom`).
+
+`PanelCommentRenderer` then:
+
+- Leads with the findings raised at the head. The count line and `_No findings._` speak for those
+  alone, so a head that every reporting reviewer found clean says so first.
+- Lists carried findings after them, under
+  **`N findings carried forward, not re-verified at <head>:`**.
+- Stamps each carried bullet with the commit it was raised at, `_(raised at <sha>)_`, so a reader
+  who lands on one finding still sees it. The stamp falls back to "an earlier commit" when the
+  stored SHA is not a commit id.
+
+**Commit status.** No change to `ReviewGate`. A carried finding exists only because its reviewer's
+session is on an older commit, so `PanelReadiness` reads the panel as `Partial`, never `Fresh`, and
+it can never be `Clean`. With carried findings no longer counted as "findings to address":
+
+- a board with only carried findings reads `Incomplete`, and the gate posts `error`
+  ("Partial review"), not `failure` ("Findings to address"), which would repeat the misreading;
+- a board with any finding raised at the head still reads `Findings` and posts `failure`.
+
+Both block a required check, as before. The change is which message a reader gets.
+
 ## What was deliberately deferred
 
 **Option 1 — a distinct `neutral`/`action_required` check-run status** for a degraded panel. This is
@@ -97,5 +130,8 @@ gate on its absence, or require the `review` check with `PG_FAIL_ON_DEGRADED=1` 
 
 - `PanelDegradationBannerTests` (core): settled + degraded → banner + marker + count/pluralisation;
   full panel → neither; in-progress → neither (no crying wolf).
+- `PanelCarriedForwardTests` (core): carried findings are stamped, listed after findings raised at
+  the head, uncarried when re-raised at the head, and read by the gate as `error` when they are all
+  the board holds.
 - `ReviewBudgetTests`: `FailOnDegraded` truthy-only parse.
 - `RunSummaryTests`: `DegradedCount` counts only `Failed`, not `Unchanged`/`Reviewed`.

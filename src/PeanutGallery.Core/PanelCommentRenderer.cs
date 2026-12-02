@@ -105,7 +105,11 @@ public static class PanelCommentRenderer
 	public const string NoFindingsLine = "_No findings._";
 
 	/// <summary>
-	/// True when this panel body is the renderer's own "nothing to report" board.
+	/// True when this panel body is the renderer's own "nothing to report" board: no reviewer that
+	/// read the head raised anything. Findings carried forward from a reviewer that did not read it
+	/// may still be listed below the line (#38). That cannot turn live findings into a clean
+	/// verdict: a carried finding exists only because its reviewer's session is on an older commit,
+	/// so <see cref="PanelReadiness"/> reads the panel as Partial and the verdict as Incomplete.
 	///
 	/// <para>A substring search is not good enough, and the panel that reviewed this very function
 	/// proved it: a reviewer raised a finding whose body quoted <c>_No findings._</c> while arguing
@@ -152,16 +156,30 @@ public static class PanelCommentRenderer
 
 		AppendPanelLine(sb, report.Members);
 
-		if (report.Synthesis.Findings.Count == 0)
+		// Only findings a reviewer raised at THIS head lead the board and decide "_No findings._".
+		// A finding carried from a reviewer that never saw this head is a claim about older code
+		// (#38): a clean head used to open with criticals that had been fixed a push earlier. Those
+		// go in a section of their own below, each stamped with the commit it was raised at.
+		var fresh = report.Synthesis.Findings.Where(f => f.CarriedFrom is null).ToList();
+		var carried = report.Synthesis.Findings.Where(f => f.CarriedFrom is not null).ToList();
+		if (fresh.Count == 0)
 		{
 			sb.Append('\n').Append(NoFindingsLine).Append('\n');
 		}
 		else
 		{
-			var clusters = Cluster(report.Synthesis.Findings);
+			var clusters = Cluster(fresh);
 			sb.Append('\n');
-			AppendCountLine(sb, clusters.Count, report.Synthesis.Findings.Count);
+			AppendCountLine(sb, clusters.Count, fresh.Count);
 			AppendFindings(sb, clusters);
+		}
+
+		if (carried.Count > 0)
+		{
+			sb.Append("\n**").Append(carried.Count)
+				.Append(carried.Count == 1 ? " finding" : " findings")
+				.Append(" carried forward, not re-verified at `").Append(Sha.Short(headSha)).Append("`:**\n\n");
+			AppendFindings(sb, Cluster(carried));
 		}
 
 		AppendDisclosures(sb, report);
@@ -350,6 +368,15 @@ public static class PanelCommentRenderer
 		if (af.Lenses.Count > 0)
 		{
 			sb.Append(" _(").Append(Lenses(af.Lenses)).Append(")_");
+		}
+
+		// On the bullet itself, not only in the section heading: a reader who lands on one finding
+		// (a link, a quote in a reply) still sees that nobody has checked it against the current code.
+		if (af.CarriedFrom is { } from)
+		{
+			sb.Append(Sha.IsCommitId(from)
+				? $" _(raised at `{Sha.Short(from)}`)_"
+				: " _(raised at an earlier commit)_");
 		}
 
 		// The body is the one authored field allowed to be several lines, and it stays inside its

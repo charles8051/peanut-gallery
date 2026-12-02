@@ -950,7 +950,13 @@ public static class ReviewRunner
             var standing = DroppedMemory.Standing(carried);
             if (standing.Count > 0)
             {
-                contributions.Add(new PersonaFindings(persona.Id, persona.Lens, standing));
+                // Stamped with the commit they were raised at unless this persona already reviewed
+                // the head (unchanged), so the comment cannot present them as findings about it (#38).
+                var atHead = carried.LastReviewedSha == headSha || Sha.SameCommit(carried.LastReviewedSha, headSha);
+                var carriedFrom = atHead
+                    ? null
+                    : carried.LastReviewedSha ?? "";
+                contributions.Add(new PersonaFindings(persona.Id, persona.Lens, standing, carriedFrom));
             }
 
             // Unchanged is not an absence: nothing moved since this persona last reviewed, so its
