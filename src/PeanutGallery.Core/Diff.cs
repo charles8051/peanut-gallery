@@ -101,7 +101,11 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 		var files = new List<DiffFile>();
 
 		List<string>? segment = null;
-		string? path = null;
+		string? headerPath = null;
+		string? newPath = null;
+		string? oldPath = null;
+		string? renameTo = null;
+		var inHunk = false;
 		var added = 0;
 		var removed = 0;
 		var binary = false;
@@ -109,6 +113,10 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 
 		void Flush()
 		{
+			// The "diff --git" header is the last resort: git leaves spaces in it unquoted, so it is
+			// ambiguous for a renamed path with a space. The marker and rename lines carry the whole
+			// path (#97).
+			var path = newPath ?? renameTo ?? oldPath ?? headerPath;
 			if (path is not null && segment is not null)
 			{
 				files.Add(new DiffFile(
@@ -125,7 +133,11 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 			{
 				Flush();
 				segment = [line];
-				path = ParseGitHeaderPath(line);
+				headerPath = ParseGitHeaderPath(line);
+				newPath = null;
+				oldPath = null;
+				renameTo = null;
+				inHunk = false;
 				added = 0;
 				removed = 0;
 				binary = false;
@@ -140,16 +152,27 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 
 			segment.Add(line);
 
-			if (line.StartsWith("+++ ", StringComparison.Ordinal)
-				|| line.StartsWith("--- ", StringComparison.Ordinal)
-				|| line.StartsWith("@@", StringComparison.Ordinal))
+			if (line.StartsWith("@@", StringComparison.Ordinal))
 			{
-				// File markers and hunk headers are not content lines.
+				inHunk = true; // hunk headers are not content lines
 			}
-			else if (line.StartsWith("rename from ", StringComparison.Ordinal)
-				|| line.StartsWith("rename to ", StringComparison.Ordinal))
+			else if (!inHunk && line.StartsWith("+++ ", StringComparison.Ordinal))
+			{
+				newPath = MarkerPath(line[4..], "b/");
+			}
+			else if (!inHunk && line.StartsWith("--- ", StringComparison.Ordinal))
+			{
+				// Inside a hunk the same text is a removed line whose content starts "-- ".
+				oldPath = MarkerPath(line[4..], "a/");
+			}
+			else if (!inHunk && line.StartsWith("rename from ", StringComparison.Ordinal))
 			{
 				rename = true;
+			}
+			else if (!inHunk && line.StartsWith("rename to ", StringComparison.Ordinal))
+			{
+				rename = true;
+				renameTo = Unquote(line["rename to ".Length..]);
 			}
 			else if (line.StartsWith("Binary files ", StringComparison.Ordinal)
 				|| line.StartsWith("GIT binary patch", StringComparison.Ordinal))
@@ -170,11 +193,117 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 		return new Diff(raw, files);
 	}
 
-	// "diff --git a/src/Foo.cs b/src/Foo.cs" -> "src/Foo.cs" (prefer the "b/" path).
+	// "diff --git a/src/Foo.cs b/src/Foo.cs" -> "src/Foo.cs". Only a fallback, for a file with no
+	// marker or rename line (a binary or mode-only change). When both sides name the same path,
+	// which is every case but a rename, the header splits exactly in the middle even if the path
+	// holds spaces; otherwise take the last token, prefer the "b/" side.
 	private static string ParseGitHeaderPath(string header)
 	{
-		var parts = header.Split(' ', StringSplitOptions.RemoveEmptyEntries);
-		var b = parts.Length > 0 ? parts[^1] : header;
+		var rest = header["diff --git ".Length..];
+		if (rest.StartsWith('"'))
+		{
+			var close = ClosingQuote(rest);
+			if (close > 0 && close + 2 < rest.Length)
+			{
+				return MarkerPath(rest[(close + 2)..], "b/") ?? MarkerPath(rest[..(close + 1)], "a/") ?? rest;
+			}
+		}
+
+		if ((rest.Length - 1) % 2 == 0 && rest.StartsWith("a/", StringComparison.Ordinal))
+		{
+			var half = (rest.Length - 1) / 2;
+			var left = rest[..half];
+			var right = rest[(half + 1)..];
+			if (rest[half] == ' ' && right.StartsWith("b/", StringComparison.Ordinal) && left[2..] == right[2..])
+			{
+				return right[2..];
+			}
+		}
+
+		var parts = rest.Split(' ', StringSplitOptions.RemoveEmptyEntries);
+		var b = parts.Length > 0 ? Unquote(parts[^1]) : rest;
 		return b.StartsWith("b/", StringComparison.Ordinal) ? b[2..] : b;
+	}
+
+	// The path on a "--- " or "+++ " line, without its "a/" or "b/" prefix; null for /dev/null.
+	// Git appends a tab to a marker whose path holds a space, and quotes a path with unusual
+	// characters, so both are undone here.
+	private static string? MarkerPath(string value, string prefix)
+	{
+		var raw = value.EndsWith('\t') && !value.StartsWith('"') ? value[..^1] : value;
+		var path = Unquote(raw);
+		if (path == "/dev/null")
+		{
+			return null;
+		}
+
+		return path.StartsWith(prefix, StringComparison.Ordinal) ? path[prefix.Length..] : path;
+	}
+
+	private static int ClosingQuote(string s)
+	{
+		for (var i = 1; i < s.Length; i++)
+		{
+			if (s[i] == '\\')
+			{
+				i++;
+			}
+			else if (s[i] == '"')
+			{
+				return i;
+			}
+		}
+
+		return -1;
+	}
+
+	// Git's C-style quoting: "..." with backslash escapes (\\, \", \t, \n and three-digit octal
+	// bytes), the bytes being UTF-8.
+	// Anything not quoted, or malformed, comes back as it was.
+	private static string Unquote(string value)
+	{
+		if (value.Length < 2 || value[0] != '"' || value[^1] != '"')
+		{
+			return value;
+		}
+
+		var bytes = new List<byte>(value.Length);
+		for (var i = 1; i < value.Length - 1; i++)
+		{
+			var c = value[i];
+			if (c != '\\')
+			{
+				bytes.AddRange(System.Text.Encoding.UTF8.GetBytes(c.ToString()));
+				continue;
+			}
+
+			if (++i >= value.Length - 1)
+			{
+				return value;
+			}
+
+			var e = value[i];
+			if (e is >= '0' and <= '7' && i + 2 < value.Length - 1
+				&& value[i + 1] is >= '0' and <= '7' && value[i + 2] is >= '0' and <= '7')
+			{
+				bytes.Add((byte)(((e - '0') << 6) | ((value[i + 1] - '0') << 3) | (value[i + 2] - '0')));
+				i += 2;
+				continue;
+			}
+
+			bytes.Add(e switch
+			{
+				'n' => (byte)'\n',
+				't' => (byte)'\t',
+				'r' => (byte)'\r',
+				'a' => 7,
+				'b' => 8,
+				'f' => 12,
+				'v' => 11,
+				_ => (byte)e,
+			});
+		}
+
+		return System.Text.Encoding.UTF8.GetString(bytes.ToArray());
 	}
 }
