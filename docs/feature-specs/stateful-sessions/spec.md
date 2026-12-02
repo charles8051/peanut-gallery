@@ -55,17 +55,42 @@ external store; it dies with the PR. Extends the existing marker-based `CommentS
 1. Get the PR head SHA; read each persona's prior session from its comment.
 2. If a persona already reviewed this exact head → skip (nothing new).
 3. Diff = full PR diff on turn 1, else `compare(lastSHA...head)` (fall back to the
-   full PR diff on a force-push).
+   full PR diff on a force-push), restricted to the files the PR itself changes (see
+   [Updates from the base branch](#updates-from-the-base-branch)). If nothing is left
+   and no comment is addressed to the panel, the session moves to the new head without
+   a model call: findings stand, and the comment is re-rendered at the new SHA so the
+   gate sees this head reviewed.
 4. `SessionPlanner.Advance(prior, delta)` → model call → `SessionUpdateParser` →
    new session + a living comment (current findings + "resolved since last push").
 5. On a model/provider failure: render a failure note but **do not advance** the
    session, so the next push retries from the same SHA.
 6. Embed the new state in the comment and upsert in place.
 
+## Updates from the base branch
+
+When a PR branch is updated from its base (a merge of `main`, or GitHub's "Update
+branch"), the last reviewed SHA is an ancestor of the merge, so `compare(lastSHA...head)`
+carries every change the base brought in. Reviewing those as the PR's own work raises
+findings on code the author did not write and cannot reasonably fix (#87).
+
+`PullRequestScope.Restrict` (Core) narrows a continued turn's delta to the files that
+appear in the PR's cumulative diff (`compare(base...head)`, the run's `Baseline`, which
+each shell already resolves once per run). A renamed file matches on either its old or
+its new path. The runner applies it before `DiffFilter`; `OwnRemovals` still reads the
+unrestricted delta, because its arithmetic needs a complete diff. A missing or unusable
+cumulative diff (failed fetch, no base ref, a parse with no files) filters nothing.
+
+**Residual:** the filter is file-level. A file both the PR and the base changed keeps the
+base's hunks in the delta. Removing those needs an interdiff of the PR's cumulative diff
+at the last reviewed SHA against the one at the new head, a further compare per persona.
+
 ## Tests
 
 Core: codec round-trip (incl. null SHA / no-state), update parser, planner first-vs-
-continued + agent tool note, living-comment render (resolved only from turn 2).
+continued + agent tool note, living-comment render (resolved only from turn 2),
+`PullRequestScopeTests` (base-only file dropped, renames, a file both sides touched).
+Engine: `BaseMergeDeltaWiringTests` (base files kept out of the prompt; a base-only head
+carries the session forward with no model call).
 Offline `review-pr --diff … --dry-run` exercises the wiring.
 
 ## Out of scope / follow-ups

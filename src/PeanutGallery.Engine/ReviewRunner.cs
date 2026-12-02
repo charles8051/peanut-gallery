@@ -314,7 +314,30 @@ public static class ReviewRunner
             }
 
             var rawDelta = await req.DeltaSource(prior, token);
-            var filtered = DiffFilter.Apply(rawDelta, policy);
+
+            // A continued turn's compare also carries whatever a merge from the base brought in;
+            // keep only the files this PR touches (#87). The first turn is already the PR's diff.
+            var prDelta = prior.IsFirstTurn ? rawDelta : PullRequestScope.Restrict(rawDelta, req.Baseline);
+
+            // Nothing new from the PR and nobody asked the panel anything: a model call here would
+            // re-judge the same findings against no new evidence. Move the session to this head
+            // instead, so the gate sees it reviewed and the next delta starts from here.
+            if (req.AllowUnchangedSkip && !prior.IsFirstTurn && prDelta.IsEmpty
+                && (!commentsCanTrigger || newComments.Count == 0))
+            {
+                var carried = prior.CarriedTo(req.HeadSha, Math.Max(prior.LastSeenCommentId, maxCommentId));
+                var standing = DroppedMemory.Standing(prior);
+                var carriedBody = SessionCommentRenderer.Render(
+                    persona, prior, new SessionUpdate(prior.Summary, standing, [], []), req.HeadSha);
+                log?.Invoke($"[{persona.Id}] nothing new from the pull request since {Sha.Short(prior.LastReviewedSha!)}; " +
+                    $"carried {standing.Count} finding(s) to {Sha.Short(req.HeadSha)}");
+                return new PersonaResult(
+                    persona.Id, persona.Name, PersonaOutcome.Unchanged, standing.Count,
+                    WithPin(SessionCodec.Embed(carriedBody, carried)),
+                    new PersonaObservability(model, TimeSpan.Zero, null), Contribution: null, Prior: carried);
+            }
+
+            var filtered = DiffFilter.Apply(prDelta, policy);
 
             // File context is for the diff tier, which cannot go read the file itself, and only on
             // the first turn - later turns review a delta against a session that already read the
