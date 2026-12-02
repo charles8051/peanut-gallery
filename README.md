@@ -99,9 +99,9 @@ trigger above is on. Needs the default `"comment": "panel"`. Details:
 [commit-status gate](docs/feature-specs/commit-status-gate/spec.md).
 
 Branch protection does the waiting. A comment that re-runs the panel on the same commit
-leaves the earlier verdict standing until that run posts `pending`. The CLI's
-`await-review` is deprecated in favour of this status and will be removed in a later
-release.
+leaves the earlier verdict standing until that run posts `pending`. A script or agent that
+must block until the review lands can keep using `peanut-gallery await-review`, which is
+deprecated in favour of this status but works until it is removed in a later release.
 
 The concurrency group runs one review per PR at a time. Without it, an older run can finish
 after a newer one started and overwrite the newer run's status.
