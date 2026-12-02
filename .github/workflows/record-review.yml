@@ -1,0 +1,63 @@
+name: Peanut Gallery Record Review
+
+# Decision record review, phase 1 (docs/feature-specs/decision-record-review/spec.md).
+# A second panel with its own config, run only on pull requests whose diff changes a
+# decision record. It is not a mode of autoreview.yml: the path filter below decides what
+# counts as a record, never a model (adr D2).
+#
+# The `paths:` filter matches the pull request's whole diff against its base, not the
+# latest push. So this runs on every push to a PR that changes a record, including a
+# code-only push, and that is how it reads an author's answer: on the next push (adr D8).
+#
+# No issue_comment trigger. issue_comment has no path filter, so adding it would wake this
+# workflow on every PR's comments and start a first record review of code-only changes.
+# It needs a guard that skips PRs with no record change first (spec, Out of scope).
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - 'docs/adr/**'
+      - 'docs/feature-specs/**/adr.md'
+      - 'docs/service-specs/**/adr.md'
+
+# No `statuses: write`. The record panel posts no commit status: one would overwrite the
+# main review's required `peanut-gallery` check on the same head.
+permissions:
+  contents: read
+  pull-requests: write
+
+# Its own group, apart from autoreview.yml's peanut-gallery-review-<pr>, so the required
+# main review never waits behind an agent-tier record run.
+#
+# queue is left at GitHub's default (single): one running and one pending run, and a newer
+# pending run cancels the older one. Every run here is a push, so the run cancelled is
+# usually for an older head that supersession would skip anyway. GitHub does not guarantee
+# that order: if an older push's run reaches the group last, the current head gets no
+# record review until the next push. The record comment names the head it reviewed, so a
+# merged record PR whose comment missed its final head shows it; that is the signal to
+# move to queue: max (adr D2).
+#
+# Separate groups mean two runs finishing together can lose one run's entry in the PR's
+# metrics ledger. Each run still prints its PG_METRICS line in the job log.
+concurrency:
+  group: peanut-gallery-records-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    # The fork gate and bot guard autoreview.yml carries, for the same reasons; read its
+    # comments there. Fork PRs get no record review (adr D1). The bot clause is vacuous on
+    # pull_request and is kept so that a comment trigger added later starts guarded.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.comment.user.type != 'Bot'
+    runs-on: [self-hosted, linux, x64, docker]
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Peanut Gallery (records)
+        uses: ./
+        with:
+          config: .github/peanut-gallery-records.json
+          openrouter-api-key: ${{ secrets.OPENROUTER_API_KEY }}
+          # commit-status is deliberately left at its default, false (adr D2).

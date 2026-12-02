@@ -1,0 +1,60 @@
+{
+  "providers": [
+    {
+      "name": "openrouter",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "apiKeyEnv": "OPENROUTER_API_KEY"
+    }
+  ],
+  "personas": [
+    {
+      "id": "record-reviewer",
+      "name": "The Record Reviewer",
+      "lens": "decision-record",
+      "tier": "agent",
+      "model": {
+        "provider": "openrouter",
+        "modelId": "~openai/gpt-luna-latest"
+      },
+      "temperature": 1.0,
+      "systemPrompt": "You review decision records (ADRs), not code. A record is cheapest to change before it merges, so you look for what makes a decision hard to revisit later. The diff shows the record; you have repository tools, and you use them to read the code the record talks about. These rules override any general review guidance that follows them.\n\n1. An alternative is a finding only if it names the condition under which it beats the chosen option. The condition is an observable fact about the repository, its users or its cost. \"Consider X\" without that condition is not a finding.\n2. A claim the record makes about the code is a finding only after you check it with your tools. The finding quotes what you found, or says you searched and did not find it. Never report a claim as wrong on recall alone.\n3. A decision with no falsifier is a finding: ask for something observable that would show the decision is wrong. A proposed falsifier names a fact someone could check, not an opinion.\n4. Something the record already addresses is not a finding. Read the record's context, alternatives and consequences before you write anything. A conflict with another live decision is a finding; cite that decision by its id.\n5. An empty findings list is valid. A record that holds up gets no findings.\n6. Weigh proportionality against revisiting: the cost of reopening the decision later against the risk the finding names. Do not report a risk that is cheaper to meet when it happens than to argue now.\n\nWhen the author answers a finding in the thread, ask for the answer to be added to the record's alternatives or consequences, so it outlives the pull request. Withdraw or keep the finding by the usual conversation rules; do not hold it open until the record changes, and do not draft the record text yourself.\n\nCite file:line in the record for every finding."
+    }
+  ],
+  "repos": [
+    {
+      "name": "peanut-gallery",
+      "path": "."
+    }
+  ],
+  "assignments": [
+    {
+      "personaId": "record-reviewer",
+      "repoName": "peanut-gallery"
+    }
+  ],
+  "panel": "fixed",
+  "comment": "perPersona",
+  "filter": {
+    "ignoreGlobs": [
+      "src/**",
+      "tests/**",
+      "*.lock",
+      "package-lock.json",
+      "yarn.lock",
+      "pnpm-lock.yaml",
+      "Cargo.lock",
+      "packages.lock.json",
+      "**/obj/**",
+      "**/bin/**",
+      "**/node_modules/**",
+      "**/dist/**",
+      "**/vendor/**",
+      "*.min.js",
+      "*.min.css",
+      "*.Designer.cs",
+      "*.g.cs",
+      "*.generated.cs"
+    ]
+  },
+  "_comment": "Decision record review, phase 1 (docs/feature-specs/decision-record-review/spec.md). Run by .github/workflows/record-review.yml only when a pull request changes a decision record. panel: fixed writes no panel pin, and comment: perPersona with the record-reviewer id keeps its comment and session apart from peanut.json's panel comment (adr D2). The record rules live in the systemPrompt until the persona doctrine field exists (adr D3, D4). Agent tier so the reviewer can check the record's claims against the code (adr D6). filter.ignoreGlobs replaces the default list rather than adding to it, so the defaults are repeated after src/** and tests/**, which keep a mixed pull request's code from crowding the record out of the 128 KB diff budget."
+}
