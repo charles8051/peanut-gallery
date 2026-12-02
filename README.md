@@ -72,8 +72,10 @@ jobs:
 Cost, not correctness: since v0.1.1 the action refuses a bot comment and skips a comment
 on a plain issue on its own. Worth adding on a busy repository.
 
-**Hold auto-merge until the review is clean.** Auto-merge does not read comments. Turn on
-the commit status and make it a required check:
+**Gate on the review.** Turn on the commit status and make it a required check. This is
+the way to wait on the review, for auto-merge, CI, a human or a coding agent: anything that
+already watches PR checks gets the verdict, and auto-merge, which never reads comments,
+holds until it is clean.
 
 ```yaml
 permissions:
@@ -90,10 +92,16 @@ concurrency:
 ```
 
 Then add `peanut-gallery` to the branch's required status checks. It is `pending` while the
-panel reviews, `failure` while findings are open, and `success` only when the whole panel
-has reported the head commit with nothing on the board. A finding withdrawn in the PR
-conversation clears it too, if the comment trigger above is on. Needs the default
-`"comment": "panel"`. Details: [commit-status gate](docs/feature-specs/commit-status-gate/spec.md).
+panel reviews, `failure` while findings are open, `error` when a reviewer did not report,
+and `success` only when the whole panel has reported the head commit with nothing on the
+board. A finding withdrawn in the PR conversation clears it too, if the comment trigger
+above is on. Needs the default `"comment": "panel"`. Details:
+[commit-status gate](docs/feature-specs/commit-status-gate/spec.md).
+
+To block on it from a script or an agent, watch the checks with
+`gh pr checks <n> --watch --required`. Right after a push it can report that no checks
+exist yet, before the run has posted `pending`; run it again. The CLI's `await-review` is
+deprecated in favour of this status and will be removed in a later release.
 
 The concurrency group runs one review per PR at a time. Without it, an older run can finish
 after a newer one started and overwrite the newer run's status.

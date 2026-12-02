@@ -11,7 +11,7 @@ type: feature-spec
 | Field        | Value        |
 |--------------|--------------|
 | Created      | 2026-09-27   |
-| Last Updated | 2026-09-27   |
+| Last Updated | 2026-12-02   |
 
 ## Purpose
 
@@ -39,6 +39,7 @@ Auto-merge then waits until the panel has reported the head commit with nothing 
 - [x] A skip label or marker posts `success`. A skipped draft posts `pending`.
 - [x] A fork refusal and a superseded run post nothing.
 - [x] `await-review` and the gate derive their outcome from the same `ReviewVerdict`.
+- [x] The documented way to wait on the review. `await-review` is deprecated in its favour (#73).
 
 ## Why a status and not the job's check run
 
@@ -117,5 +118,5 @@ appears and the merge stays blocked.
 | Type | Link |
 |------|------|
 | Docs index | [`docs/INDEX.md`](../../INDEX.md) |
-| The waiter that shares the verdict | [`await-review/spec.md`](../await-review/spec.md) |
+| The deprecated waiter that shares the verdict | [`await-review/spec.md`](../await-review/spec.md) |
 | Degraded panels | [`degraded-panel-visibility/spec.md`](../degraded-panel-visibility/spec.md) |
