@@ -87,30 +87,27 @@ runs:
   # own improvements. A deliberate trade, not a side effect to discover later.
   #
   # To rebuild from source instead, revert to 'Dockerfile'.
-  # Built from commit b388ee2, step 2 of the sequence above. Provenance, recorded on
+  # Built from commit dea48a4, step 2 of the sequence above. Provenance, recorded on
   # 2026-12-02:
-  #   `docker buildx imagetools inspect :main` -> Digest sha256:4a7099c9...,
+  #   `docker buildx imagetools inspect :main` -> Digest sha256:0a7dd1dc...,
   #   MediaType application/vnd.oci.image.index.v1+json
-  #   package version 1683814393, created 2026-12-02T20:04:24Z
-  #   tags ["b388ee22010715ea8cf3e17df09788439483c55b", "main"]
+  #   package version 1684301534, created 2026-12-02T21:25:10Z
+  #   tags ["dea48a4d2fb54a1039d498cdade0c642c372add9", "main"]
   # Both tags on one version is the check: it is simultaneously what :main resolves to
-  # and the build of b388ee2, with no second candidate. That commit is "fix(engine):
-  # report an SDK network timeout as a clean timeout (#78)", the tip of main. Its push
-  # build was cancelled by the concurrency group; this image is a workflow_dispatch
-  # rebuild of the same commit.
+  # and the build of dea48a4, with no second candidate. That commit is "fix(conversation):
+  # a failed reconcile leaves the comment unread for the next run (#83)", the tip of main,
+  # with Build Image success on the push.
   #
-  # What this bump moves: between the previous pin's build (c465667) and b388ee2,
-  # `git log -- src action Dockerfile action.yml` names #72 (model-authored finding text
-  # rendered inert), #74 (skip markers count only when used), #75 (validate rejects a
-  # seedAndAuto seed over the panel cap), #76 (a PR over 300 files ends with a notice
-  # instead of a crash) and #78 (an SDK network timeout is a retried, clean timeout).
-  # #71 renames the action and #69 only adds decision citations in comments. #64 in that
-  # range is the previous pin bump.
+  # What this bump moves: between the previous pin's build (b388ee2) and dea48a4,
+  # `git log -- src action Dockerfile action.yml` names #81 (`init` scaffolds the default
+  # panel; a saved config no longer carries a derived `mentionTokens`) and #83 (a failed
+  # or unreadable reconcile leaves the triggering comment unread, so the next run retries
+  # it). #79 in that range is the previous pin bump.
   #
   # The digest is the INDEX digest (application/vnd.oci.image.index.v1+json), not either
   # per-platform manifest under it. That is what `docker buildx imagetools inspect
   # <tag>` reports as `Digest:`, and what the previous pin used.
-  image: 'docker://ghcr.io/charles8051/peanut-gallery@sha256:4a7099c9749f80194e3812d43cc3e5b5c76b738baf4347bb50ac5bd35771a69f'
+  image: 'docker://ghcr.io/charles8051/peanut-gallery@sha256:0a7dd1dca9fd35cc1b855f51a38faa567d9e95175042c4826d83d526b477524f'
   env:
     GITHUB_TOKEN: ${{ inputs.github-token }}
     OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
