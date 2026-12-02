@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Text;
@@ -139,6 +140,29 @@ public sealed record DiffTrim(int Dropped, int CutBytes, int SentBytes)
 	/// <summary>True when the byte budget cut anything, which is the case chunking would serve.
 	/// Filter drops alone do not count: those files are low-signal by design.</summary>
 	public bool HitBudget => CutBytes > 0;
+
+	/// <summary>
+	/// The trim to record for a run, or null for unknown. An unresolved diff (null) and the
+	/// <see cref="Diff.Empty"/> sentinel a run without a base ref resolves to are both unknown, not
+	/// an untrimmed run of zero bytes. Total: this runs after the review, between the engine and the
+	/// final PR write, so a fault in a metric must cost the metric and never the review.
+	/// </summary>
+	public static DiffTrim? Measure(Diff? cumulative, DiffFilterPolicy policy)
+	{
+		if (cumulative is null || cumulative.IsEmpty)
+		{
+			return null;
+		}
+
+		try
+		{
+			return Of(cumulative, policy);
+		}
+		catch (Exception)
+		{
+			return null;
+		}
+	}
 
 	public static DiffTrim Of(Diff diff, DiffFilterPolicy policy)
 	{

@@ -271,12 +271,15 @@ Ledger key `trim`, an object like `shape`. **Its presence means recorded.** Insi
 of a realistic line) and a cut one about 40. Missing subkeys read back as 0, which is safe because
 the enclosing object already says the run was measured. A line with no `trim` object reads as `null`
 (not recorded), never as an untrimmed run. This is the same null-versus-zero rule as `Shape`, and it
-needs no schema bump. A run whose cumulative diff did not resolve has no `trim` either.
+needs no schema bump. A run whose cumulative diff did not resolve, or resolved to the `Diff.Empty`
+sentinel of a run with no base ref, has no `trim` either. `DiffTrim.Measure` is total and returns
+null on any fault, because it runs between the engine and the final PR write and gate status, and a
+metric must never be able to block the review.
 
 `MetricsReport.DiffCap` folds the runs that recorded a trim: how many the budget cut (as a share, and
 as distinct PRs, since each push re-measures the same PR), the p95 of bytes cut over those runs, and
 how many runs had files dropped by the filter. `metrics` prints it as one `Diff cap:` line, plus a
-count of runs that predate the field. The line is left out when no run in the window recorded one.
+count of runs that recorded no trim. The line is left out when no run in the window recorded one.
 
 ## Deliberately out of scope
 

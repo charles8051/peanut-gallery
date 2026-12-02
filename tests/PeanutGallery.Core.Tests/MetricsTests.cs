@@ -686,7 +686,7 @@ public class MetricsReportTests
 
 		var text = MetricsReport.Render(report);
 		Assert.Contains("Diff cap: budget cut 2 of 4 recorded run(s) (50%, 1 PR(s)), p95 cut 48.8 KB", text);
-		Assert.Contains("1 run(s) predate the field", text);
+		Assert.Contains("1 run(s) did not record a trim", text);
 	}
 
 	[Fact]

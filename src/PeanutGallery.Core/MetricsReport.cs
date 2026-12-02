@@ -337,7 +337,8 @@ public static class MetricsReport
 		sb.Append("; filter dropped files on ").Append(cap.Dropped).Append(" run(s)\n");
 		if (cap.Recorded < r.Runs)
 		{
-			sb.Append("  ").Append(r.Runs - cap.Recorded).Append(" run(s) predate the field and are not counted\n");
+			// Not "predate the field": a run whose diff did not resolve has no trim either.
+			sb.Append("  ").Append(r.Runs - cap.Recorded).Append(" run(s) did not record a trim and are not counted\n");
 		}
 	}
 

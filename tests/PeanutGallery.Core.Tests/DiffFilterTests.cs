@@ -92,6 +92,15 @@ public class DiffFilterTests
 	}
 
 	[Fact]
+	public void An_unresolved_or_sentinel_diff_measures_as_unknown_not_as_zero()
+	{
+		Assert.Null(DiffTrim.Measure(null, DiffFilterPolicy.Default));
+		Assert.Null(DiffTrim.Measure(Diff.Empty, DiffFilterPolicy.Default)); // no base ref
+		Assert.NotNull(DiffTrim.Measure(
+			Diff.Parse("diff --git a/a.cs b/a.cs\n@@ -1 +1 @@\n-1\n+2\n"), DiffFilterPolicy.Default));
+	}
+
+	[Fact]
 	public void Trim_of_a_diff_under_budget_cuts_nothing()
 	{
 		var trim = DiffTrim.Of(Diff.Parse("diff --git a/a.cs b/a.cs\n@@ -1 +1 @@\n-1\n+2\n"), DiffFilterPolicy.Default);

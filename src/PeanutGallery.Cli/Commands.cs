@@ -952,9 +952,8 @@ internal static class Commands
 		DiffShape? shape = cumulative is null ? null : DiffShape.Of(cumulative);
 		// The trim from the same diff, under the same policy the runner applies: what a first-turn
 		// review of this PR at this head is sent, whichever turn this run was for any one persona.
-		DiffTrim? trim = cumulative is null
-			? null
-			: DiffTrim.Of(cumulative, config.Filter ?? DiffFilterPolicy.Default);
+		// Measure is total: it sits before the final write and the gate status, which it must not block.
+		var trim = DiffTrim.Measure(cumulative, config.Filter ?? DiffFilterPolicy.Default);
 
 		var metrics = MetricsCollector.From(run, new RunContext(
 			$"{owner}/{repoSlug}", pr, Sha.Short(headSha),
