@@ -98,4 +98,28 @@ public class DefaultPanelTests
             built.Personas.OrderBy(p => p.Id).Select(p => (p.Id, p.SystemPrompt, p.SamplingTemperature())),
             bundled.Personas.OrderBy(p => p.Id).Select(p => (p.Id, p.SystemPrompt, p.SamplingTemperature())));
     }
+
+    [Fact]
+    public void The_default_panel_saved_as_a_file_is_the_bundled_config()
+    {
+        // `peanut-gallery init` writes DefaultPanel.For through ConfigCodec, so the file it
+        // scaffolds is this serialization. It has to be the bundled config itself - no key
+        // dropped, none added - or committing the scaffold unchanged reviews differently from
+        // having no config at all.
+        var root = Directory.GetCurrentDirectory();
+        var dir = new DirectoryInfo(root);
+        while (!File.Exists(Path.Combine(dir!.FullName, "PeanutGallery.slnx")))
+        {
+            dir = dir.Parent;
+        }
+
+        var bundled = System.Text.Json.Nodes.JsonNode.Parse(
+            File.ReadAllText(Path.Combine(dir.FullName, "action", "default.json")))!.AsObject();
+        bundled.Remove("_comment");
+        var saved = System.Text.Json.Nodes.JsonNode.Parse(ConfigCodec.Serialize(DefaultPanel.For("repo")));
+
+        Assert.True(
+            System.Text.Json.Nodes.JsonNode.DeepEquals(bundled, saved),
+            $"saved:\n{saved}\n\nbundled:\n{bundled}");
+    }
 }
