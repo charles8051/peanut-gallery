@@ -46,13 +46,17 @@ Each phase ships on its own and gates the next.
 - [ ] The persona's `systemPrompt` carries the record rules from [[decision-record-review-adr/D4]], including the
       request to move an author's answer into the record ([[decision-record-review-adr/D8]]).
 - [ ] `.github/workflows/record-review.yml` runs it on `pull_request` with `paths:` matching `docs/adr/**`,
-      `docs/feature-specs/**/adr.md` and `docs/service-specs/**/adr.md`. It shares the concurrency group
-      `peanut-gallery-review-<pr>` with `autoreview.yml`, and does not set `commit-status`.
-- [ ] Both workflows set `queue: max` and `cancel-in-progress: false` on that group, so neither run cancels the other
-      ([[decision-record-review-adr/D2]]).
-- [ ] It carries the same fork gate and bot guard as `autoreview.yml`. It does not run on `issue_comment`; an author's
-      answer is read on the next push that changes a record ([[decision-record-review-adr/D8]]).
-- [ ] The run-metrics ledger records the record persona's input tokens and wall time per run.
+      `docs/feature-specs/**/adr.md` and `docs/service-specs/**/adr.md`. It uses its own concurrency
+      group, `peanut-gallery-records-<pr>`, with `queue: max` and `cancel-in-progress: false`, and does not set
+      `commit-status` ([[decision-record-review-adr/D2]]).
+- [ ] It carries the same fork gate and bot guard as `autoreview.yml`. It does not run on `issue_comment`. It runs on
+      every push while the pull request's diff changes a record, and reads an author's answer on the next push
+      ([[decision-record-review-adr/D8]]).
+- [ ] The record persona's input tokens and wall time per run are read from the run-metrics ledger, or from the job
+      log's `PG_METRICS` line where a ledger race lost the entry.
+- [ ] Before enabling, a test pull request that changes code and a record confirms that the record workflow posts no
+      commit status, that the main workflow's status and comments are unchanged, and how often the two ledger writes
+      collide.
 
 ### Phase 2: Planted-defect evaluation
 
@@ -120,7 +124,8 @@ Built only if phase 2 shows the phase 1 reviewer finds planted defects that the 
 ## Open questions
 
 - [ ] Does a second workflow on the same pull request change how the main review's unchanged-skip or supersession
-      reads existing comments? Test on a pull request before enabling. *Owner: Charles Lee*
+      reads existing comments? The phase 1 test pull request answers it, with the commit status and ledger checks.
+      *Owner: Charles Lee*
 - [ ] Is this repository's set of decision records large enough to plant a useful number of cases, or does phase 2
       need records from other public repositories that use docket? *Owner: Charles Lee*
 - [ ] Should a record persona's findings count toward the `peanut-gallery` commit status once phase 3 lands?

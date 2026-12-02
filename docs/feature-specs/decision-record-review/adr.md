@@ -64,17 +64,18 @@ The two workflows share a pull request, so the record config:
 - uses `comment: perPersona`, with persona ids distinct from the main config's, so comment markers and sessions do not
   collide;
 - does not post a commit status, which would overwrite the main review's required check;
-- shares the main workflow's concurrency group, and both workflows set `queue: max` with `cancel-in-progress: false`.
+- uses its own concurrency group with `queue: max` and `cancel-in-progress: false`.
 
-Both workflows write the per-pull-request metrics ledger by read-modify-write, so their runs must not overlap. A
-shared group serializes them. With GitHub's default `queue: single`, a group holds one pending run and a newer one
-cancels it, so a code push could cancel a queued record review, or a record run could cancel the main run that posts
-the required `peanut-gallery` status. `queue: max` keeps up to 100 pending runs, first in first out. A run whose head
-has moved on still exits early through supersession, so queuing costs little. GitHub rejects `queue: max` together with
-`cancel-in-progress: true`.
+With GitHub's default `queue: single`, a group holds one pending run and a newer one cancels it. `queue: max` keeps up
+to 100 pending runs, first in first out, so no record review is cancelled by a later push. GitHub rejects it together
+with `cancel-in-progress: true`.
 
-Separate groups were considered. They keep every run, but two runs that finish together can lose one run's ledger
-entry.
+A group shared with the main workflow was considered, to serialize the two writers of the per-pull-request metrics
+ledger. It would make the main review, and the required `peanut-gallery` status, wait behind a record review. An
+agent-tier record run is the slowest run on the pull request, and stale runs hold their place in the queue until they
+start and exit through supersession. That delays every review to protect a metrics line. With separate groups, two runs
+that finish together can lose one run's ledger entry. The ledger is best-effort here, and each run still prints its
+`PG_METRICS` line in the job log.
 
 A single config with path-filtered assignments is the alternative. It needs a new config field and a routing fold, and
 nothing yet shows that record review is worth that. It can replace this decision if record review proves out and two
@@ -160,8 +161,16 @@ When an author answers a finding in the thread, the reviewer asks for the answer
 alternatives or consequences, so it outlives the pull request. The finding is withdrawn or kept by the existing
 conversation rules.
 
-The record workflow runs only on pushes that change a record, so it reads the author's answer on the next such push,
-when the answer is addressed to the panel. That is usually the push that moves the answer into the record. A comment
+A `pull_request` path filter matches the pull request's whole diff against its base, not the latest push. The record
+workflow therefore runs on every push to a pull request that changes a record, including a code-only push, and reads
+the author's answer on the next push when the answer is addressed to the panel.
+
+When a push removes the pull request's last record change, the workflow stops running and the record reviewer's
+comment keeps its last findings. The comment names the head it reviewed, so the reader can see it is out of date. The
+finding is about text no longer in the pull request, so leaving it costs a stale comment, not a wrong merge gate: the
+record workflow posts no status.
+
+A comment
 trigger is deferred: `issue_comment` has no path filter, so the record workflow would wake on every pull request's
 comments and start a first review of code-only changes. A record panel in `perPersona` mode also gets no remove-only
 reconciler; a comment turn falls back to the full panel, which for a one-persona panel costs the same single turn.
