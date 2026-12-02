@@ -45,12 +45,13 @@ Each phase ships on its own and gates the next.
       `panel: fixed`, `comment: perPersona`, one agent-tier persona with id `record-reviewer`.
 - [ ] The persona's `systemPrompt` carries the record rules from [[decision-record-review-adr/D4]], including the
       request to move an author's answer into the record ([[decision-record-review-adr/D8]]).
-- [ ] `.github/workflows/record-review.yml` runs it on `pull_request` with `paths:` matching `docs/adr/**` and
-      `docs/feature-specs/**/adr.md`. It joins the concurrency group `peanut-gallery-review-<pr>` and does not set
-      `commit-status`.
+- [ ] `.github/workflows/record-review.yml` runs it on `pull_request` with `paths:` matching `docs/adr/**`,
+      `docs/feature-specs/**/adr.md` and `docs/service-specs/**/adr.md`. It uses its own concurrency group,
+      `peanut-gallery-records-<pr>`, and does not set `commit-status`.
 - [ ] It carries the same fork gate and bot guard as `autoreview.yml`. It does not run on `issue_comment` in this
       phase.
-- [ ] The run-metrics ledger records the record persona's input tokens and wall time per run.
+- [ ] The record persona's input tokens and wall time per run are read from the run-metrics ledger, or from the
+      job log's `PG_METRICS` line where a ledger race lost the entry ([[decision-record-review-adr/D2]]).
 
 ### Phase 2: Planted-defect evaluation
 

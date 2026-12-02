@@ -64,8 +64,13 @@ The two workflows share a pull request, so the record config:
 - uses `comment: perPersona`, with persona ids distinct from the main config's, so comment markers and sessions do not
   collide;
 - does not post a commit status, which would overwrite the main review's required check;
-- joins the main workflow's concurrency group, because both write the per-pull-request metrics ledger by
-  read-modify-write.
+- uses its own concurrency group, not the main workflow's.
+
+A shared group was considered, to serialize the two writers of the per-pull-request metrics ledger. GitHub keeps one
+running and one pending run per group, and a newer pending run replaces the older one even with `cancel-in-progress`
+false. A shared group would let a code push cancel a queued record review, which loses a review to protect a metrics
+line. With separate groups, two runs that finish together can race on the ledger's read-modify-write and lose one
+run's metrics line. The review itself is unaffected, and each run still prints its `PG_METRICS` line in the job log.
 
 A single config with path-filtered assignments is the alternative. It needs a new config field and a routing fold, and
 nothing yet shows that record review is worth that. It can replace this decision if record review proves out and two
