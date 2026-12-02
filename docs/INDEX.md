@@ -61,6 +61,7 @@ Templates to copy: [`templates/feature-spec.md`](templates/feature-spec.md),
 | Was the `yagni` lens tried, and why was it reverted? | [`feature-specs/auto-panel/ab-yagni-lens.md`](feature-specs/auto-panel/ab-yagni-lens.md) |
 | Does the `disproportion` lens catch machinery that dwarfs its problem? | [`feature-specs/auto-panel/ab-disproportion-lens.md`](feature-specs/auto-panel/ab-disproportion-lens.md) |
 | Can the panel itself cause over-engineering, and what stops it? | [`feature-specs/auto-panel/ab-proportionality-clause.md`](feature-specs/auto-panel/ab-proportionality-clause.md) |
+| How do we run structured experiments (panels, lenses, models, orchestrator vs reviewers, external reviewers) over many PRs? | [`feature-specs/eval-harness/spec.md`](feature-specs/eval-harness/spec.md) + [`adr.md`](feature-specs/eval-harness/adr.md) |
 | How would a whole-repo review produce an artifact / its own PR? | [`feature-specs/repo-report/spec.md`](feature-specs/repo-report/spec.md) |
 | What does a config look like? | [`/examples/peanut.json`](../examples/peanut.json) |
 | Conventions, build, workflow, docs layout | [`/CONTRIBUTING.md`](../CONTRIBUTING.md) |

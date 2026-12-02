@@ -1,0 +1,336 @@
+---
+id: eval-harness-spec
+type: feature-spec
+---
+
+# Feature Spec: Evaluation harness
+
+## Status
+**Draft**
+
+| Field        | Value        |
+|--------------|--------------|
+| Author       | Charles Lee  |
+| Created      | 2026-12-02   |
+| Last Updated | 2026-12-02   |
+
+## Purpose
+
+Every panel decision so far came from a one-off A/B: a throwaway driver, a few hand-picked diffs, and
+a write-up. This spec replaces that with a standing harness. An experiment is a file. It names a set
+of cases (historical PR diffs with known defects), the arms to compare, the factors that vary, and
+the trial count. The harness runs every cell, records every model call, scores findings against
+ground truth, and produces the report.
+
+The questions it has to answer:
+
+1. Which panel configuration finds the most real defects per dollar?
+2. How much of the outcome is due to the orchestrator model, the reviewer model, the lens set, the
+   brief text, and trial noise? Each should be measured separately.
+3. Does the starting context the orchestrator hands each reviewer (lens, risk, focus) matter, or does
+   the reviewer find the same things with a generic brief?
+4. How does Peanut Gallery compare with an external reviewer such as CodeRabbit on the same diffs?
+
+## Lessons from the earlier evaluations
+
+These come from the `ab-*.md` documents under `docs/feature-specs/`.
+
+| Observed | Requirement it creates |
+|---|---|
+| Each A/B wrote and then deleted its own driver ([ab-finding-scope](../finding-scope/ab-finding-scope.md)). | One durable runner. An experiment is data, not code. |
+| Arms had to be "two builds" because prompts are compiled constants ([ab-disproportion-lens](../auto-panel/ab-disproportion-lens.md)). | Prompts become values that an arm can override. |
+| n=1 per cell gave a variance that matched the effect ([ab-evaluation](../auto-panel/ab-evaluation.md)). | Trials per cell are a first-class parameter. Reports show intervals, not point counts. |
+| A local judge was anti-correlated with truth ([ab-local-inference](../auto-panel/ab-local-inference.md)). | Any automated scorer is calibrated against human labels, and its agreement is reported. |
+| Diffs had to be reconstructed as first pushed, not as merged. | The case format stores the first-push commit and refuses a merged diff. |
+| Each write-up states that nothing changed after results were seen. | The experiment file is frozen and hashed before the first call. Results reference that hash. |
+
+## Concepts
+
+All of these are immutable values in a pure core. Section headings match the type names.
+
+### Case
+
+One unit of review input.
+
+| Field | Meaning |
+|---|---|
+| `id` | Stable id, for example `peanut-gallery#82@1a4bddf` |
+| `repo`, `pr` | Source pull request |
+| `baseSha`, `headSha` | Merge base and the first-pushed head. The diff is `baseSha..headSha`. |
+| `intent` | PR title and body as first written. Both arms see the same text. |
+| `defects` | Known defects present at `headSha` (see below) |
+| `exposure` | `public` or `private`. Gates which arms may see the case. |
+| `tags` | Free labels: language, size bucket, domain |
+
+A `Defect` has a file, a line range at `headSha`, a one-sentence description, a severity, and a
+`source`:
+
+| Source | How it is found | Bias |
+|---|---|---|
+| `fix-traced` | A later fix PR, blamed back to lines this PR introduced | None toward either tool. Preferred. |
+| `review-caught` | A finding from the PR's own review that changed code before merge | Favours whichever reviewer was on the PR. Tagged so an analysis can exclude it. |
+| `seeded` | A bug deliberately injected into a clean merged diff | None, but synthetic |
+| `adjudicated` | A novel finding from an earlier experiment, confirmed by a human | Grows the ground truth over time |
+
+A case with no defects is a **clean control**. Clean controls measure noise.
+
+A **corpus** is a versioned manifest of cases plus a content-addressed snapshot of each diff and the
+changed files at `headSha`. Cases never need a live checkout once snapshotted.
+
+### Arm
+
+One complete reviewer under test. An arm is either internal or external.
+
+An **internal arm** is a Peanut Gallery pipeline, fully specified by factor levels:
+
+| Stage | Factors |
+|---|---|
+| Orchestrator | model, temperature, meta-prompt variant, context given (diff budget, conventions on/off, intent on/off), cap |
+| Panel | mode (`fixed`, `auto`, `seedAndAuto`, `frozen`), seed personas |
+| Brief | `orchestrator` (as produced), `lens-only`, `generic`, `swapped` (another arm's brief) |
+| Reviewer | model, temperature, top-p/top-k, system-prompt variant, tier (diff or repo tools) |
+| Verifier | on/off, model (today it always reuses the reviewer's model) |
+| Synthesis | merge on/off, min confidence |
+
+An **external arm** is a black box. It takes a case and returns findings. CodeRabbit is the first one.
+An external arm declares the exposure it needs. A third-party service needs `public`.
+
+### Experiment
+
+```jsonc
+{
+  "id": "orchestrator-vs-reviewer-01",
+  "corpus": "corpora/pg-public@v3",
+  "cases": { "tags": ["csharp"], "exclude": { "defectSource": ["review-caught"] } },
+  "trials": 5,
+  "design": "crossed-stages",          // or "factorial", "one-at-a-time"
+  "base": "arms/seed-and-auto.json",  // the production arm all variants start from
+  "factors": {
+    "orchestrator.model": ["luna", "sonnet-5.5", "haiku-5.5"],
+    "reviewer.model":     ["luna", "sonnet-5.5"],
+    "brief":              ["orchestrator", "generic"]
+  },
+  "controls": ["panel:oracle", "panel:random"],
+  "external": ["coderabbit-cli"],
+  "scoring": "scoring/default.json",
+  "budget": { "maxUsd": 120, "maxCalls": 4000 },
+  "hypotheses": [
+    "reviewer.model explains more recall variance than orchestrator.model"
+  ]
+}
+```
+
+`plan` expands it into cells (one per factor combination) and runs (cell × case × trial). It prints
+the run count and a cost estimate, and refuses to schedule a `private` case to an arm that needs
+`public`. Before the first call, the harness writes the expanded plan and its hash. Results reference
+that hash.
+
+### Trace
+
+Everything one run did, recorded as data:
+
+- every model call: stage, request hash, model, messages, reply, usage, latency, attempt, failure
+  class (reusing `FailureClassifier`)
+- the orchestrator's raw candidates, the fence's accepted and rejected sets, and each persona's brief
+- each persona's findings before and after verification, with the verifier's verdicts
+- the synthesised findings
+
+Scoring and reporting read traces only. Re-scoring never re-calls a model.
+
+## Separating the orchestrator from the reviewers
+
+This is the design's main reason to exist. The pipeline is a chain of stages, and each stage's output
+is a value: the orchestrator yields a `PinnedPanel` (personas with briefs), and reviewers yield
+findings. Because those outputs are values, the harness can **freeze a stage and replay it** under
+different downstream stages.
+
+The `crossed-stages` design runs in two passes:
+
+1. **Panel pass.** For each case, run every orchestrator level `k` times. Store each resulting panel
+   as an artifact. Orchestrator noise and orchestrator choice are now both captured.
+2. **Review pass.** For each stored panel, run every reviewer level `m` times with the panel frozen.
+
+Each review trial carries a known (orchestrator, orchestrator-trial, reviewer, reviewer-trial)
+tuple. The scores then decompose into a model of the form
+
+```
+recall ~ orchestrator + reviewer + orchestrator:reviewer + (1 | case) + (1 | panel) + residual
+```
+
+The `(1 | panel)` term is orchestrator run-to-run noise. The residual is reviewer run-to-run noise.
+The report gives each component's share of variance, with intervals from a case-clustered bootstrap.
+
+Brief experiments hold everything fixed except the user-turn brief:
+
+| Brief level | What the reviewer receives |
+|---|---|
+| `orchestrator` | The brief as produced (lens, risk, focus) |
+| `lens-only` | The lens name, no risk or focus |
+| `generic` | A fixed "review this diff for defects" brief. The panel keeps its size. |
+| `swapped` | The brief another orchestrator wrote for the same lens on the same case |
+
+`orchestrator` vs `generic` measures what the starting context is worth. `swapped` holds the lens set
+fixed while the wording changes, separating "chose the right lens" from "wrote a good brief".
+
+Two reference panels bound the orchestrator's contribution:
+
+- `panel:oracle`: hand-written from the case's known defects, one persona aimed at each. The upper
+  bound on what lens choice can achieve.
+- `panel:random`: the same number of personas, lenses drawn from a fixed pool.
+
+The orchestrator's normalised value on a case is `(score − random) / (oracle − random)`.
+
+## Scoring
+
+### Matching findings to defects
+
+A ladder, each step cheaper than the next and each verdict cached by content hash:
+
+1. **Location.** A finding whose cited file matches and whose line range overlaps the defect within a
+   window counts as a candidate match.
+2. **Semantic matcher.** A fixed, strong judge model decides whether a candidate finding describes
+   the defect. It runs at temperature 0, and its prompt is part of the scoring config hash.
+3. **Human adjudication.** Findings that match no defect go to a queue. A human marks each as
+   `true-novel`, `noise`, or `duplicate-of`. A `true-novel` label becomes an `adjudicated` defect in
+   the next corpus version.
+
+Before any matcher result counts, a human-labelled calibration set is run through it. The report
+states matcher agreement (Cohen's kappa) beside every result that depends on it. A matcher below the
+configured agreement threshold fails the score step.
+
+Labels are keyed by a finding's normalised content hash, so the same finding text from a later run
+reuses its label.
+
+### Metrics
+
+| Metric | Definition |
+|---|---|
+| Recall | Known defects matched / known defects, severity-weighted and unweighted |
+| Precision | Matched + `true-novel` / all posted findings, over adjudicated findings |
+| Novel true positives | Count of `true-novel` per case |
+| Noise | Posted `noise` findings per case, reported separately on clean controls |
+| Stability | Mean Jaccard of matched-defect sets across trials of one cell |
+| Panel stability | Mean Jaccard of lens sets across orchestrator trials of one case |
+| Cost | USD and tokens, split by stage (orchestrator, review, verify) |
+| Latency | Wall-clock per stage |
+| Failure rate | Runs with any failed persona, by `FailureClass` |
+
+The headline is recall at a fixed noise level, plus cost. Raw finding counts are never a headline
+result. Earlier write-ups showed they mislead.
+
+## External arms
+
+An external arm implements one port: given a case snapshot, return findings with file, line, title
+and body. The harness normalises them into the same `Finding` shape and scores them the same way.
+
+The CodeRabbit adapter has two possible transports:
+
+| Transport | How | Limits |
+|---|---|---|
+| CLI | Materialise the snapshot as a git worktree at `headSha`, run `coderabbit review --committed --base <baseSha>` with plain output, and parse it | Per-hour review quota, local auth |
+| Mirror PR | Push `baseSha` and `headSha` to a scratch public repository, open a PR, collect the bot's comments, close the PR | Outward-facing, slower, needs a sandbox repo |
+
+The CLI transport is the default. External arms cannot vary temperature or model, and may keep state
+between reviews (CodeRabbit caches and learns). The adapter records the tool version, and the report
+flags any external arm that reviewed the same case twice in one cache window.
+
+Context differs between arms. CodeRabbit sees the whole repository, while a diff-tier persona sees
+the diff and changed files. The report states each arm's context next to its results and does not
+correct for it.
+
+## Affected layers
+
+| Project / area | Change type |
+|---|---|
+| `PeanutGallery.Core` | `PromptSet` value, with the current constants as its default. Brief override on `PanelComposition`. No other change. |
+| `PeanutGallery.Engine` | `RecordingReviewer` and `CachingReviewer` decorators over `IReviewer`. Separate verifier model. |
+| `PeanutGallery.Eval` (new) | `Eval.Core`: Case, Arm, Experiment, Trace, plan expansion, scoring, statistics, all pure. Shell: corpus store, runner, external adapters. |
+| `PeanutGallery.Cli` | `eval` verb group |
+| Action image | None. `PeanutGallery.Eval` is not shipped in the action. |
+
+## Core changes
+
+- `PromptSet`: the orchestrator meta-prompt, `ConvenedSystemPrompt`, the brief wrapper, and the
+  verifier prompt, as one value. `PromptSet.Default` holds today's strings exactly, so production
+  behaviour does not change. A test asserts that.
+- `PanelPlanner.BuildRequest`, `PanelComposition.ToPersonas`, and `SessionPlanner.Verify` take an
+  optional `PromptSet`.
+- `PeanutConfig` gains an optional `Verifier` model. Absent means the current behaviour: the
+  reviewer's own model.
+- `Eval.Core`: `ExperimentPlan.Expand`, `ExposureGate.Check`, `Matcher.Locate`, `Metrics.Compute`,
+  `VarianceDecomposition.Fit`, `Bootstrap.Interval`. All are total functions over values.
+
+## Shell changes
+
+- **Call cache.** A `CachingReviewer` keyed by `hash(model, sampling, messages, tools, trialIndex)`.
+  The trial index is in the key, so distinct trials are distinct calls. An interrupted experiment
+  resumes without paying twice, and a re-score is free.
+- **Runner.** Takes the expanded plan, runs it with a per-provider concurrency limit, and appends one
+  trace per run to an append-only ledger. It stops at the budget cap and reports what it did not run.
+  It calls `ReviewRunner.RunAsync` with `Publish = null`, the same entry point `--preview` uses, so
+  the harness exercises the production pipeline.
+- **Corpus store.** A directory, outside this repository, holding manifests and snapshots. The
+  results store is the same. Neither is ever committed here.
+- **Adjudication.** `eval adjudicate` writes the unlabelled queue as a local HTML page or markdown
+  sheet, and reads labels back.
+
+## CLI
+
+```
+peanut-gallery eval corpus add    --repo <owner/repo> --pr <n> [--defect file:lines:desc] --store <dir>
+peanut-gallery eval corpus trace  --repo <owner/repo> --since <date> --store <dir>   # fix-traced candidates
+peanut-gallery eval plan          <experiment.json> --store <dir>
+peanut-gallery eval run           <experiment.json> --store <dir> [--max-usd <n>]
+peanut-gallery eval score         <run-id> --store <dir>
+peanut-gallery eval adjudicate    <run-id> --store <dir>
+peanut-gallery eval report        <run-id> --store <dir> > report.md
+```
+
+`corpus trace` only proposes cases. A human confirms each defect before it enters a manifest.
+
+## Requirements
+
+- [ ] An experiment file plus a corpus fully determines the plan. Its hash is recorded before any call.
+- [ ] Re-running an interrupted experiment makes no call that already succeeded.
+- [ ] Re-scoring makes no reviewer call.
+- [ ] A `private` case never reaches an arm that requires `public`. Enforced in core, tested.
+- [ ] `PromptSet.Default` reproduces today's requests byte for byte.
+- [ ] `crossed-stages` reuses each stored panel across every reviewer level.
+- [ ] Every report states trials per cell, the matcher's kappa, and each arm's context.
+- [ ] Acceptance: the [auto-panel A/B](../auto-panel/ab-evaluation.md) and the
+      [disproportion-lens A/B](../auto-panel/ab-disproportion-lens.md) re-run from experiment files,
+      with no driver code.
+
+## Rollout
+
+1. Trace, call cache, Case, Arm, Experiment, and `eval run`/`plan` on a hand-entered corpus of the
+   cases earlier A/Bs used. Acceptance test: reproduce the auto-panel A/B.
+2. `PromptSet`, brief overrides, frozen panels, and the `crossed-stages` design.
+3. Scoring ladder, adjudication queue, matcher calibration, metrics, and `eval report`.
+4. `corpus trace` and the fix-traced corpus.
+5. External arms, starting with the CodeRabbit CLI adapter.
+
+## Out of scope
+
+- Online A/B on live PRs. Every run here is offline and posts nothing.
+- Choosing a production default. The harness produces evidence. Each default change is still its own
+  decision, recorded in the owning feature's ADR.
+- A hosted dashboard. Reports are markdown.
+
+## Open questions
+
+- [ ] Which model is the semantic matcher, and what kappa threshold gates it? *Owner: Charles Lee*
+- [ ] What is the per-experiment budget ceiling by default? *Owner: Charles Lee*
+- [ ] Where does the corpus and results store live, and how is it backed up? *Owner: Charles Lee*
+- [ ] Is the CodeRabbit CLI quota on the available plan enough for the trial counts above, or does
+      the external arm run once per case? *Owner: Charles Lee*
+
+## Related
+
+| Type | Link |
+|------|------|
+| Docs index | [`docs/INDEX.md`](../../INDEX.md) |
+| Founding ADR | [`docs/adr/0001-functional-core-multi-shell.md`](../../adr/0001-functional-core-multi-shell.md) |
+| Sibling ADR | [`adr.md`](adr.md) |
+| Auto panel | [`../auto-panel/spec.md`](../auto-panel/spec.md) |
+| Run metrics | [`../run-metrics/spec.md`](../run-metrics/spec.md) |
