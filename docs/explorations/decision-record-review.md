@@ -1,12 +1,17 @@
 ---
 id: decision-record-review
 type: exploration
-status: open
+status: decided
 relations:
-  related: [cited-decisions, auto-panel-adr, eval-harness-spec, adr-0003]
+  related: [cited-decisions, auto-panel-adr, eval-harness-spec, adr-0003, decision-record-review-adr]
 ---
 
 # Reviewing decision records
+
+> **Decided.** The decisions are in [[decision-record-review-adr]] and the plan in [[decision-record-review-spec]]. A
+> review of this survey changed several recommendations: record review runs as its own config, doctrine follows the
+> persona, findings keep today's key, and evaluation uses planted defects. The ADR's Context lists the factual
+> corrections. This survey is kept as written, apart from the claims corrected below.
 
 ## Problem
 
@@ -40,11 +45,11 @@ A pull request that changes an ADR is reviewed like any other. Markdown is not i
 
 | Stage | Behaviour | Effect on a decision record |
 |---|---|---|
-| Seed personas | Architecture and bug-hunter lenses | Neither is asked for alternatives or falsifiers |
-| Doctrine (`PersonaPrompt`) | High precision; an empty findings list is fine; the proportionality clause | Pushes toward silence on an open question |
-| Orchestrator | Convenes lenses from the diff, always at the diff tier | Can convene a steelman, but it cannot check a claim against the code |
-| Verification pass | Asks whether each finding is real, and drops what it cannot defend | An alternative is not "real" in that sense, so it is likely to be refuted |
-| Anchoring | Findings sit on lines; dedup keys on lens, path and line | A finding drifts as the record is rewritten during review |
+| Seed personas | Architecture and bug-hunter by default; this repo adds a contrarian | Only the contrarian questions premises |
+| Doctrine | The proportionality clause (`PersonaPrompt.Compose`), "an empty list is valid" (each composer's protocol), "high precision" (persona prompts) | Pushes toward silence on an open question |
+| Orchestrator | Convenes lenses for a hazard the change carries, always at the diff tier | Unlikely to convene a steelman, and cannot check a claim against the code |
+| Verification pass | The persona argues against its own findings and refutes what it cannot ground, or cannot tell | An alternative is not grounded in that sense, so it is likely to be refuted |
+| Anchoring | Dedup keys on file, line and normalised title; session memory keys on title | A rewrite of the record can produce duplicates across pushes |
 | Output | A comment | The author's answer stays in the thread, not in the record |
 
 None of this is wrong for code. It is the wrong default for this kind of document.
@@ -98,7 +103,7 @@ is the author's call, made in the record.
 
 Checking a record's claims against the code is the highest-yield thing a reviewer can do. "Read the cited line" plays
 the same role in code review. That needs repository tools, which only agent-tier personas have. Convened personas are
-pinned to the diff tier ([[auto-panel-adr]], and the tier pin that [[adr-0003]] calls the prompt-layer twin), so an
+pinned to the diff tier (`PanelComposition.ToPersonas`, discussed as a corollary in [[adr-0003]]), so an
 orchestrator cannot grant filesystem access to a persona it invented.
 
 Options:
@@ -119,8 +124,8 @@ one, or duplicate one under another name. `docket check --graph` lists every doc
 and the text of the ones the record relates to, can report those conflicts. The graph is generated from the checkout,
 so it carries the same trust as the diff and goes in the user turn ([[adr-0003]]).
 
-`docket delta --since <base>` says which decisions a change adds, retitles or supersedes. A reworded decision needs
-less attention than a new one, and the delta lets the panel tell them apart.
+`docket delta --since <base>` says which decisions a change adds, retitles, supersedes or removes. It does not report a
+body rewrite under the same title, so it cannot tell a reworded decision from an untouched one.
 
 ## Anchoring
 
