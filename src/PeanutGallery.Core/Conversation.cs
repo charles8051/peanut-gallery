@@ -38,6 +38,9 @@ public sealed record ConversationPolicy(
 {
 	public static ConversationPolicy Default { get; } = new();
 
+	// Derived, so not written back: a config saved by `init` would otherwise carry it as a second
+	// copy of `mentions` that nothing reads.
+	[System.Text.Json.Serialization.JsonIgnore]
 	public IReadOnlyList<string> MentionTokens => Mentions ?? [];
 }
 

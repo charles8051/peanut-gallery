@@ -19,7 +19,7 @@ internal static class Commands
 		// only ran on the machine it was authored on (#196).
 		var repoName = Sample.RepoNameFor(Directory.GetCurrentDirectory());
 
-		ConfigIo.Save(path, Sample.For(repoName));
+		ConfigIo.Save(path, DefaultPanel.For(repoName));
 		Console.WriteLine($"wrote sample config to {path}");
 		Console.WriteLine("Next: set your provider API key (OPENROUTER_API_KEY),");
 		Console.WriteLine($"then: git diff origin/main... | peanut-gallery plan --repo {repoName} --diff -");
