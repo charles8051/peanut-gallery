@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Linq;
 using System.Text;
 
 namespace PeanutGallery.Core;
@@ -24,7 +25,7 @@ public static class SessionCommentRenderer
 	{
 		var sb = new StringBuilder();
 		sb.Append(CommentRenderer.Marker(persona.Id)).Append('\n');
-		sb.Append("### ").Append(persona.Name).Append(" — `").Append(persona.Model).Append("`\n");
+		sb.Append("### ").Append(ModelText.Inline(persona.Name)).Append(" — `").Append(persona.Model).Append("`\n");
 		sb.Append("_Reviewed through `").Append(Sha.Short(headSha))
 			.Append("` · turn ").Append(prior.Turn + 1).Append("_\n\n");
 
@@ -50,13 +51,13 @@ public static class SessionCommentRenderer
 		if (!prior.IsFirstTurn && update.Resolved.Count > 0)
 		{
 			sb.Append("\n**Resolved since last push:** ")
-				.Append(string.Join("; ", update.Resolved)).Append('\n');
+				.Append(string.Join("; ", update.Resolved.Select(ModelText.Inline))).Append('\n');
 		}
 
 		if (update.Withdrawn.Count > 0)
 		{
 			sb.Append("\n**Withdrawn (author-explained):** ")
-				.Append(string.Join("; ", update.Withdrawn)).Append('\n');
+				.Append(string.Join("; ", update.Withdrawn.Select(ModelText.Inline))).Append('\n');
 		}
 
 		return sb.ToString();
@@ -67,7 +68,7 @@ public static class SessionCommentRenderer
 	{
 		var sb = new StringBuilder();
 		sb.Append(CommentRenderer.Marker(persona.Id)).Append('\n');
-		sb.Append("### ").Append(persona.Name).Append(" — `").Append(persona.Model).Append("`\n");
+		sb.Append("### ").Append(ModelText.Inline(persona.Name)).Append(" — `").Append(persona.Model).Append("`\n");
 		sb.Append("_Review could not run through `").Append(Sha.Short(headSha)).Append("`_\n\n");
 		sb.Append("- 🟠 **major** **review could not run**  \n  ").Append(message).Append('\n');
 		if (!prior.IsFirstTurn)

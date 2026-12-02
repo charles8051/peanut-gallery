@@ -35,7 +35,7 @@ public static class CommentRenderer
 	{
 		var sb = new StringBuilder();
 		sb.Append(Marker(review.Persona.Id)).Append('\n');
-		sb.Append("### ").Append(review.Persona.Name)
+		sb.Append("### ").Append(ModelText.Inline(review.Persona.Name))
 			.Append(" — `").Append(review.Persona.Model).Append("`\n\n");
 		AppendFindings(sb, review.Findings);
 		return sb.ToString();
@@ -70,10 +70,11 @@ public static class CommentRenderer
 				sb.Append("` — ");
 			}
 
-			sb.Append("**").Append(f.Title).Append("**");
-			if (!string.IsNullOrWhiteSpace(f.Body))
+			sb.Append("**").Append(ModelText.Inline(f.Title)).Append("**");
+			var body = ModelText.Block(f.Body);
+			if (body.Length > 0)
 			{
-				sb.Append("  \n  ").Append(f.Body.Replace("\n", "\n  "));
+				sb.Append("  \n  ").Append(body.Replace("\n", "\n  "));
 			}
 
 			sb.Append('\n');
