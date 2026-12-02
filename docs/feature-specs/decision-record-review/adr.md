@@ -33,7 +33,7 @@ that the decisions below depend on:
 - `docket delta` reports a decision only when it is added, superseded, removed or retitled. A rewritten body under the
   same title appears nowhere.
 - No decision in this repository carries `Superseded-by:`. A hindsight evaluation here has no cases.
-- `PanelPlan.MaxPersonas` is 4, and personas have no path filter. A seeded record persona would run on every pull
+- `PanelPlan.MaxPersonas` is 6, and personas have no path filter. A seeded record persona would run on every pull
   request and take a slot from a convened lens.
 
 ## Decision 1: Decision records are reviewed before merge, in a pull request
@@ -81,9 +81,7 @@ comment did not review its final head, the workflow moves to `queue: max`.
 A group shared with the main workflow was considered, to serialize the two writers of the per-pull-request metrics
 ledger. It would make the main review, and the required `peanut-gallery` status, wait behind a record review. An
 agent-tier record run is the slowest run on the pull request, and stale runs hold their place in the queue until they
-start and exit through supersession. That delays every review to protect a metrics line. With separate groups, two runs
-that finish together can lose one run's ledger entry. The ledger is best-effort here, and each run still prints its
-`PG_METRICS` line in the job log.
+start and exit through supersession. That delays every review to protect a metrics line.
 
 A single config with path-filtered assignments is the alternative. It needs a new config field and a routing fold, and
 nothing yet shows that record review is worth that. It can replace this decision if record review proves out and two
@@ -147,12 +145,8 @@ valuable thing it does, and it needs to grep and read.
 The pin that keeps convened personas at the diff tier (`PanelComposition.ToPersonas`) is unchanged. The record panel is
 fixed, so nothing is convened.
 
-Tool output is read from the pull request's head checkout, which the author controls. It is user-turn data under
-[[adr-0003]], as the diff is. An agent-tier record persona reaches nothing a code agent-tier persona cannot.
-
-A diff-tier persona given the code the record names was considered. It is cheaper and misses claims about code the
-record does not name, which are the ones most likely to be wrong. It is the fallback if the cost measured in the spec
-is too high.
+Tool output is read from the repository, so it is operator data. The planner appends it to the system message after
+the persona's prompt. An agent-tier record persona reaches nothing a code agent-tier persona cannot.
 
 ## Decision 7: Findings keep today's key; no decision-id anchors yet
 
