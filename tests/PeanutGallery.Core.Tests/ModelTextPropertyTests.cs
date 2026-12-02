@@ -71,6 +71,14 @@ public class ModelTextPropertyTests
 			ModelText.Block("- item\n  ```\n  x\n    y\n  ```"));
 	}
 
+	[Theory]
+	[InlineData("```make\nall:\n\t@echo hi\n```", "```make\nall:\n\t@echo hi\n```")]
+	[InlineData("  ```make\n  all:\n  \t@echo hi\n  ```", "```make\nall:\n\t@echo hi\n```")]
+	[InlineData("  ~~~\n    ~~~\n  List<T> x;\n  ~~~", "~~~\n    ~~~\nList<T> x;\n~~~")]
+	[InlineData("```\n    ```\n<T>\n```", "```\n    ```\n<T>\n```")]
+	public void Block_keeps_fenced_code_content(string text, string expected) =>
+		Assert.Equal(expected, ModelText.Block(text));
+
 	[Fact]
 	public void Block_never_yields_raw_html_or_swallows_what_follows() =>
 		ModelOutput.Sample(AssertContained, iter: 200_000, print: Show);

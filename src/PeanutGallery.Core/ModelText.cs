@@ -54,15 +54,25 @@ public static class ModelText
 			var line = ExpandIndent(raw);
 			if (open is { } fence)
 			{
-				var content = fence.Outdent(line);
-				if (fence.ClosedBy(content))
+				if (fence.ClosedBy(line))
 				{
 					// Parsers differ on which whitespace may follow a closing run, so none is kept.
-					content = content.TrimEnd();
+					output.Add(fence.Outdent(line).TrimEnd());
 					open = null;
 				}
+				else if (fence.IsRun(line))
+				{
+					// A run indented too far to close. It keeps its indentation if losing some
+					// would let it close.
+					var content = fence.Outdent(line);
+					output.Add(Indentation(content) > 3 ? content : line);
+				}
+				else
+				{
+					// Code keeps the tabs it was written with.
+					output.Add(fence.Outdent(raw));
+				}
 
-				output.Add(content);
 				continue;
 			}
 
@@ -100,6 +110,8 @@ public static class ModelText
 
 		return new string(' ', width) + line[i..];
 	}
+
+	private static int Indentation(string line) => line.Length - line.TrimStart(' ').Length;
 
 	private static string EscapeBlockStart(string line)
 	{
@@ -189,6 +201,7 @@ public static class ModelText
 		}
 
 		var sb = new StringBuilder(text.Length);
+		var urls = new BareUrlScan();
 		var i = 0;
 		while (i < text.Length)
 		{
@@ -197,7 +210,7 @@ public static class ModelText
 			{
 				var run = RunLength(text, i);
 				// A bare URL is read as a link up to the next space, backticks included.
-				var close = EndsBareUrl(text, i) ? -1 : FindClosingRun(text, i + run, run);
+				var close = urls.Covers(text, i) ? -1 : FindClosingRun(text, i + run, run);
 				if (close >= 0)
 				{
 					sb.Append(text, i, close + run - i);
@@ -273,18 +286,30 @@ public static class ModelText
 		return sb.ToString();
 	}
 
-	// Whether the unbroken text before this position holds the start of a bare URL.
-	private static bool EndsBareUrl(string text, int end)
+	// Whether the unbroken text before a position holds the start of a bare URL. Positions are asked
+	// about in increasing order, so a line is read once however many backtick runs it holds.
+	private struct BareUrlScan
 	{
-		var start = end;
-		while (start > 0 && text[start - 1] is not (' ' or '\t'))
-		{
-			start--;
-		}
+		private int _read;
+		private bool _found;
 
-		var word = text.AsSpan(start, end - start);
-		return word.Contains("://", StringComparison.Ordinal)
-			|| word.Contains("www.", StringComparison.OrdinalIgnoreCase);
+		public bool Covers(string text, int end)
+		{
+			for (; _read < end; _read++)
+			{
+				if (text[_read] is ' ' or '\t')
+				{
+					_found = false;
+					continue;
+				}
+
+				var sofar = text.AsSpan(0, _read + 1);
+				_found |= sofar.EndsWith("://", StringComparison.Ordinal)
+					|| sofar.EndsWith("www.", StringComparison.OrdinalIgnoreCase);
+			}
+
+			return _found;
+		}
 	}
 
 	// The index of the ')' ending a destination with no title, nesting, escape, '<' or backtick.
@@ -376,26 +401,29 @@ public static class ModelText
 			return new Fence(c, length, start);
 		}
 
-		// A line of this fence, less as much indentation as the opening line had.
+		// A line of this fence, less as many columns of indentation as the opening line had. A tab
+		// that straddles the cut leaves its remaining columns as spaces.
 		public string Outdent(string line)
 		{
 			var i = 0;
-			while (i < line.Length && i < Indent && line[i] == ' ')
+			var width = 0;
+			while (i < line.Length && width < Indent && line[i] is ' ' or '\t')
 			{
+				width += line[i] == '\t' ? 4 - (width % 4) : 1;
 				i++;
 			}
 
-			return line[i..];
+			return new string(' ', Math.Max(0, width - Indent)) + line[i..];
 		}
 
-		public bool ClosedBy(string line)
+		// A closing run closes from up to three spaces in, or from as far in as the opening line
+		// when that sat deeper.
+		public bool ClosedBy(string line) => IsRun(line) && Indentation(line) <= Math.Max(3, Indent);
+
+		// Whether the line is nothing but a run long enough to close this fence, wherever it sits.
+		public bool IsRun(string line)
 		{
 			var trimmed = line.TrimStart(' ');
-			if (line.Length - trimmed.Length > 3)
-			{
-				return false;
-			}
-
 			var run = 0;
 			while (run < trimmed.Length && trimmed[run] == Char)
 			{
