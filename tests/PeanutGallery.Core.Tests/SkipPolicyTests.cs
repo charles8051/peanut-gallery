@@ -20,7 +20,7 @@ public class SkipPolicyTests
 	public void Default_skips_on_a_title_or_body_marker()
 	{
 		Assert.True(SkipPolicy.Default.Evaluate(Pr(title: "WIP [skip-review] do not review")).Skip);
-		Assert.True(SkipPolicy.Default.Evaluate(Pr(body: "please [no-peanut-gallery] this one")).Skip);
+		Assert.True(SkipPolicy.Default.Evaluate(Pr(body: "please skip this one\n[no-peanut-gallery]")).Skip);
 	}
 
 	[Fact]
@@ -48,7 +48,53 @@ public class SkipPolicyTests
 	{
 		var policy = new SkipPolicy(["wip"], ["@@noreview@@"], false);
 		Assert.True(policy.Evaluate(Pr(labels: ["WIP"])).Skip);
-		Assert.True(policy.Evaluate(Pr(body: "x @@noreview@@ y")).Skip);
+		Assert.True(policy.Evaluate(Pr(body: "x\n@@noreview@@\ny")).Skip);
 		Assert.False(policy.Evaluate(Pr(labels: ["no-review"])).Skip); // not in the custom set
+	}
+
+	// #20: describing the opt-out must not perform it. Each body below is how a PR that documents
+	// or changes the skip feature naturally mentions the marker.
+	[Theory]
+	[InlineData("Opt a PR out with the label, or [skip-review] in the title/body.")]
+	[InlineData("Opt a PR out with the label, or `[skip-review]` in the title/body.")]
+	[InlineData("Example:\n\n```\n[skip-review]\n```\n")]
+	[InlineData("Example:\n\n~~~text\n  [skip-review]\n~~~\n")]
+	[InlineData("Example:\n````md\n```\n[skip-review]\n```\n````\n")]
+	[InlineData("> [skip-review]")]
+	[InlineData("- [skip-review]")]
+	public void A_body_that_documents_the_marker_is_still_reviewed(string body)
+	{
+		var (skip, reason) = SkipPolicy.Default.Evaluate(Pr(title: "docs: explain the opt-out", body: body));
+		Assert.False(skip, reason);
+	}
+
+	[Theory]
+	[InlineData("[skip-review]")]
+	[InlineData("Generated change, nothing to review.\n\n[skip-review]\n")]
+	[InlineData("Generated change.\r\n  [SKIP-REVIEW]  \r\n")]
+	[InlineData("```\nexample\n```\n[skip-review]")]
+	public void A_marker_alone_on_a_body_line_skips(string body)
+	{
+		var (skip, reason) = SkipPolicy.Default.Evaluate(Pr(body: body));
+		Assert.True(skip);
+		Assert.Contains("[skip-review]", reason!);
+	}
+
+	[Theory]
+	[InlineData("docs: document the `[skip-review]` marker")]
+	[InlineData("docs: document the ``[skip-review]`` marker")]
+	public void A_marker_in_a_title_code_span_is_still_reviewed(string title)
+	{
+		Assert.False(SkipPolicy.Default.Evaluate(Pr(title: title)).Skip);
+	}
+
+	[Theory]
+	[InlineData("[skip-review] bump lockfile")]
+	[InlineData("bump lockfile [Skip-Review]")]
+	[InlineData("bump `lockfile` [skip-review]")]
+	[InlineData("bump ` stray backtick [skip-review]")]
+	public void A_marker_in_a_title_outside_a_code_span_skips(string title)
+	{
+		Assert.True(SkipPolicy.Default.Evaluate(Pr(title: title)).Skip);
 	}
 }

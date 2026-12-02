@@ -110,7 +110,7 @@ review job (a full `dotnet restore`/`publish`). It now pulls a prebuilt image in
 ## Done — per-PR opt-out
 
 Add a `peanut-gallery: skip` (or `no-review`) **label** to a PR — or a `[skip-review]`
-marker in its title/body — and the reviewers skip it (remove the label to resume). Draft
+marker in its title or alone on a body line — and the reviewers skip it (remove the label to resume). Draft
 PRs are reviewed by default (`skip.drafts` opts out). Enforced in the action (pure
 `SkipPolicy`), so it works on every consumer repo and on both push + comment triggers.
 Config via `peanut.json` `skip`. See
