@@ -7,7 +7,7 @@ namespace PeanutGallery.Core.Tests;
 /// <summary>
 /// Findings from a reviewer that did not review the current head (#38). A timed-out persona's
 /// earlier findings stay on the board, but they are claims about older code: the panel must not
-/// lead with them, must stamp each with the commit it was raised at, and must not let them turn a
+/// lead with them, must stamp each with the commit its reviewer last read, and must not let them turn a
 /// partial panel into "findings to address".
 /// </summary>
 public class PanelCarriedForwardTests
@@ -40,12 +40,12 @@ public class PanelCarriedForwardTests
 		new("bug-hunter", "correctness", findings, CarriedFrom: Previous);
 
 	[Fact]
-	public void A_carried_finding_is_stamped_with_the_commit_it_was_raised_at()
+	public void A_carried_finding_is_stamped_with_the_commit_its_reviewer_last_read()
 	{
 		var body = Render(Fresh(), Carried(Stale));
 
 		Assert.Contains("1 finding carried forward, not re-verified at `aaaaaaa`", body);
-		Assert.Contains("**stale critical** _(correctness)_ _(raised at `9999999`)_", body);
+		Assert.Contains("**stale critical** _(correctness)_ _(last reviewed at `9999999`)_", body);
 	}
 
 	[Fact]
@@ -70,7 +70,7 @@ public class PanelCarriedForwardTests
 		Assert.True(
 			body.IndexOf("live minor", System.StringComparison.Ordinal)
 			< body.IndexOf("stale critical", System.StringComparison.Ordinal));
-		Assert.DoesNotContain("live minor** _(layering)_ _(raised at", body);
+		Assert.DoesNotContain("live minor** _(layering)_ _(last reviewed at", body);
 	}
 
 	[Fact]
@@ -101,7 +101,7 @@ public class PanelCarriedForwardTests
 	{
 		var body = Render(Fresh(), new PersonaFindings("bug-hunter", "correctness", [Stale], CarriedFrom: ""));
 
-		Assert.Contains("_(raised at an earlier commit)_", body);
+		Assert.Contains("_(last reviewed at an earlier commit)_", body);
 	}
 
 	[Fact]

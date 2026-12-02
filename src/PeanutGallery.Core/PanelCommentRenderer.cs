@@ -159,7 +159,7 @@ public static class PanelCommentRenderer
 		// Only findings a reviewer raised at THIS head lead the board and decide "_No findings._".
 		// A finding carried from a reviewer that never saw this head is a claim about older code
 		// (#38): a clean head used to open with criticals that had been fixed a push earlier. Those
-		// go in a section of their own below, each stamped with the commit it was raised at.
+		// go in a section of their own below, each stamped with the commit its reviewer last read.
 		var fresh = report.Synthesis.Findings.Where(f => f.CarriedFrom is null).ToList();
 		var carried = report.Synthesis.Findings.Where(f => f.CarriedFrom is not null).ToList();
 		if (fresh.Count == 0)
@@ -375,8 +375,8 @@ public static class PanelCommentRenderer
 		if (af.CarriedFrom is { } from)
 		{
 			sb.Append(Sha.IsCommitId(from)
-				? $" _(raised at `{Sha.Short(from)}`)_"
-				: " _(raised at an earlier commit)_");
+				? $" _(last reviewed at `{Sha.Short(from)}`)_"
+				: " _(last reviewed at an earlier commit)_");
 		}
 
 		// The body is the one authored field allowed to be several lines, and it stays inside its

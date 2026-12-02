@@ -950,7 +950,8 @@ public static class ReviewRunner
             var standing = DroppedMemory.Standing(carried);
             if (standing.Count > 0)
             {
-                // Stamped with the commit they were raised at unless this persona already reviewed
+                // Stamped with the commit this persona last reviewed (a session keeps no per-finding
+                // origin, and a finding can outlive several reviews) unless this persona already reviewed
                 // the head (unchanged), so the comment cannot present them as findings about it (#38).
                 var atHead = carried.LastReviewedSha == headSha || Sha.SameCommit(carried.LastReviewedSha, headSha);
                 var carriedFrom = atHead

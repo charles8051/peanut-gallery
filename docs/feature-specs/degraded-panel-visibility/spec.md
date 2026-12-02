@@ -87,8 +87,9 @@ re-raising it at the head makes it a finding about the head (`AttributedFinding.
   alone, so a head that every reporting reviewer found clean says so first.
 - Lists carried findings after them, under
   **`N findings carried forward, not re-verified at <head>:`**.
-- Stamps each carried bullet with the commit it was raised at, `_(raised at <sha>)_`, so a reader
-  who lands on one finding still sees it. The stamp falls back to "an earlier commit" when the
+- Stamps each carried bullet with the commit its reviewer last read, `_(last reviewed at <sha>)_`,
+  so a reader who lands on one finding still sees it. It is not the commit the finding was first
+  raised at: a session keeps no per-finding origin. The stamp falls back to "an earlier commit" when the
   stored SHA is not a commit id.
 
 **Commit status.** No change to `ReviewGate`. A carried finding exists only because its reviewer's

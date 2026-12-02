@@ -5,7 +5,7 @@ using System.Text;
 namespace PeanutGallery.Core;
 
 /// <summary>One persona's contribution to the panel's findings.</summary>
-/// <param name="CarriedFrom">The commit these findings were raised at, when the persona did NOT
+/// <param name="CarriedFrom">The commit this persona last reviewed, when it did NOT
 /// review the current head (it failed, timed out or is still running) and its standing findings are
 /// being re-shown. Null when the persona reviewed the head this panel speaks for.</param>
 public sealed record PersonaFindings(
@@ -18,7 +18,7 @@ public sealed record PersonaFindings(
 /// point of running a panel rather than one reviewer.
 /// </summary>
 /// <param name="CarriedFrom">Set only when EVERY persona that raised this finding last reviewed an
-/// earlier commit: the SHA the first of them reviewed. One reviewer re-raising it at the head is
+/// earlier commit: the SHA the first of them last reviewed. One reviewer re-raising it at the head is
 /// enough to make it a finding about the head (#38).</param>
 public sealed record AttributedFinding(Finding Finding, IReadOnlyList<string> Lenses, string? CarriedFrom = null);
 
