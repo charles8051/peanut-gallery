@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: charles8051/peanut-gallery@aa1f3845086e0400b5d64070b876a45444207bad   # v0.1.1
+      - uses: charles8051/peanut-gallery@814eee779a86ee942b0d8f3ff1555076c5d062ec   # v0.1.4
         with:
           openrouter-api-key: ${{ secrets.OPENROUTER_API_KEY }}
 ```
@@ -96,8 +96,7 @@ conversation clears it too, if the comment trigger above is on. Needs the defaul
 `"comment": "panel"`. Details: [commit-status gate](docs/feature-specs/commit-status-gate/spec.md).
 
 The concurrency group runs one review per PR at a time. Without it, an older run can finish
-after a newer one started and overwrite the newer run's status. The input first ships in the
-release after v0.1.1.
+after a newer one started and overwrite the newer run's status.
 
 ## The default panel
 
@@ -151,7 +150,7 @@ A config's provider block names only the *environment variable* its key lives in
 the key itself. So any OpenAI-compatible provider works through `provider-keys`:
 
 ```yaml
-      - uses: charles8051/peanut-gallery@aa1f3845086e0400b5d64070b876a45444207bad   # v0.1.1
+      - uses: charles8051/peanut-gallery@814eee779a86ee942b0d8f3ff1555076c5d062ec   # v0.1.4
         with:
           config: .github/peanut-gallery.json
           provider-keys: |
@@ -160,8 +159,7 @@ the key itself. So any OpenAI-compatible provider works through `provider-keys`:
 ```
 
 > **Runner note:** the action runs a prebuilt image from GHCR rather than building a
-> Dockerfile per job, so `ubuntu-latest` needs no setup. Cross-repo `uses:` also needs
-> Settings → Actions → "Allow access from other repositories".
+> Dockerfile per job, so `ubuntu-latest` needs no setup.
 
 ## Documentation
 
