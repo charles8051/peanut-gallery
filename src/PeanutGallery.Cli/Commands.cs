@@ -900,21 +900,42 @@ internal static class Commands
 		// The shared review-orchestration fold. Each persona's session advances concurrently
 		// (independent comment + state); a slow/hung persona is deadline-bounded and degrades to a
 		// failure comment for that persona, never stalling the run. Progress goes to stderr.
-		var run = await ReviewRunner.RunAsync(
-			new ReviewRunRequest(
-				config, configRepo, headSha, existing,
-				DeltaSource: (prior, _) => ResolveDeltaAsync(gh, owner, repoSlug, pr, prior, headSha, offlineDiff, a),
-				reviewer,
-				Filter: config.Filter,
-				AllowUnchangedSkip: offlineDiff is null,
-				Intent: intent,
-				ContextSource: (paths, token) => ReadFileContextAsync(config.FindRepo(configRepo)?.Path, paths, token),
-				Conventions: conventions,
-				PanelPlanner: panelPlanner,
-				Publish: publishing ? PostAsync : null,
-				PersonaBudget: timeout,
-				Baseline: cumulative),
-			log: Console.Error.WriteLine);
+		ReviewRunResult run;
+		try
+		{
+			run = await ReviewRunner.RunAsync(
+				new ReviewRunRequest(
+					config, configRepo, headSha, existing,
+					DeltaSource: (prior, _) => ResolveDeltaAsync(gh, owner, repoSlug, pr, prior, headSha, offlineDiff, a),
+					reviewer,
+					Filter: config.Filter,
+					AllowUnchangedSkip: offlineDiff is null,
+					Intent: intent,
+					ContextSource: (paths, token) => ReadFileContextAsync(config.FindRepo(configRepo)?.Path, paths, token),
+					Conventions: conventions,
+					PanelPlanner: panelPlanner,
+					Publish: publishing ? PostAsync : null,
+					PersonaBudget: timeout,
+					Baseline: cumulative),
+				log: Console.Error.WriteLine);
+		}
+		catch (DiffTooLargeException e)
+		{
+			// The planner already swallowed this and fell back, which only moved the same refusal
+			// onto the reviewers (#46). Nothing can read the diff, so end visibly rather than red.
+			Console.Error.WriteLine($"not reviewed: the pull request diff is too large for GitHub to serve ({e.Message})");
+			if (publishing)
+			{
+				await PostAsync([DiffLimit.Notice(headSha)], CancellationToken.None);
+			}
+
+			if (gate)
+			{
+				await SetGateAsync(gh!, owner, repoSlug, headSha, ReviewGate.DiffTooLarge(headSha));
+			}
+
+			return 0;
+		}
 
 		// Observability (GitHub Actions only): a durable per-run Job Summary + a degradation
 		// annotation per failed persona. These do NOT change the run conclusion — a degraded

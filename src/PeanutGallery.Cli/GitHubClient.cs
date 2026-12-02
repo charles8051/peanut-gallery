@@ -24,6 +24,12 @@ internal sealed record PullRequestInfo(
 	IReadOnlyList<string> Labels, string Title, string Body, bool IsDraft);
 
 /// <summary>
+/// GitHub refused a diff as too large (<see cref="DiffLimit.IsTooLarge"/>). Still a
+/// <see cref="CliError"/>, so a caller that does not handle it fails exactly as before.
+/// </summary>
+internal sealed class DiffTooLargeException(string message) : CliError(message);
+
+/// <summary>
 /// Thin GitHub REST shell: fetch a PR's unified diff and create/update issue
 /// comments. Just enough surface for `review-pr`; uses the in-box HttpClient (no
 /// Octokit dependency) and a token from the environment. Works against github.com or
@@ -323,7 +329,10 @@ internal sealed class GitHubClient : IDisposable
 		}
 
 		var detail = await resp.Content.ReadAsStringAsync(ct);
-		throw new CliError($"GitHub API {(int)resp.StatusCode} on {what}: {detail.Trim()}");
+		var message = $"GitHub API {(int)resp.StatusCode} on {what}: {detail.Trim()}";
+		throw DiffLimit.IsTooLarge((int)resp.StatusCode, detail)
+			? new DiffTooLargeException(message)
+			: new CliError(message);
 	}
 
 	public void Dispose() => _http.Dispose();
