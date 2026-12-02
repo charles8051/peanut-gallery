@@ -148,6 +148,12 @@ public static class MetricsCodec
 		{
 			return null;
 		}
+		catch (FormatException)
+		{
+			// A number that is valid JSON but not an integer (1.5) or out of range: GetInt32 and
+			// GetInt64 throw this, not JsonException, and it must cost one line, not the whole read.
+			return null;
+		}
 	}
 
 	/// <summary>Parse many JSONL lines, silently dropping any that are unreadable (forward-compatible).</summary>

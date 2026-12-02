@@ -55,7 +55,9 @@ public sealed record OmittedFile(string Path, string Reason)
 }
 
 /// <summary>The trimmed diff plus the files it left out (so the prompt can disclose them).</summary>
-public sealed record FilteredDiff(Diff Diff, IReadOnlyList<OmittedFile> Omitted);
+/// <param name="CutBytes">Bytes the byte budget cut, summed as each segment is cut rather than
+/// re-derived from <paramref name="Omitted"/> afterwards: paths are not unique keys (see #97).</param>
+public sealed record FilteredDiff(Diff Diff, IReadOnlyList<OmittedFile> Omitted, int CutBytes = 0);
 
 /// <summary>
 /// Pure relevance filter + size cap. Drops binary, rename-only, and ignore-glob files,
@@ -92,6 +94,7 @@ public static class DiffFilter
 		}
 
 		List<DiffFile> kept;
+		var cutBytes = 0;
 		if (candidates.Sum(Bytes) <= policy.ByteBudget())
 		{
 			kept = candidates;
@@ -111,6 +114,7 @@ public static class DiffFilter
 				else
 				{
 					omitted.Add(new OmittedFile(f.Path, OmittedFile.SizeBudget));
+					cutBytes += Bytes(f);
 				}
 			}
 
@@ -118,10 +122,10 @@ public static class DiffFilter
 		}
 
 		var rebuilt = string.Join("\n", kept.Select(k => k.Segment));
-		return new FilteredDiff(new Diff(rebuilt, kept), omitted);
+		return new FilteredDiff(new Diff(rebuilt, kept), omitted, cutBytes);
 	}
 
-	internal static int Bytes(DiffFile f) => Encoding.UTF8.GetByteCount(f.Segment);
+	private static int Bytes(DiffFile f) => Encoding.UTF8.GetByteCount(f.Segment);
 }
 
 /// <summary>
@@ -139,10 +143,9 @@ public sealed record DiffTrim(int Dropped, int CutBytes, int SentBytes)
 	public static DiffTrim Of(Diff diff, DiffFilterPolicy policy)
 	{
 		var filtered = DiffFilter.Apply(diff, policy);
-		var cut = filtered.Omitted.Where(o => o.Reason == OmittedFile.SizeBudget).Select(o => o.Path).ToHashSet();
 		return new DiffTrim(
 			filtered.Omitted.Count(o => o.Reason != OmittedFile.SizeBudget),
-			diff.Files.Where(f => cut.Contains(f.Path)).Sum(DiffFilter.Bytes),
+			filtered.CutBytes,
 			Encoding.UTF8.GetByteCount(filtered.Diff.Raw));
 	}
 }

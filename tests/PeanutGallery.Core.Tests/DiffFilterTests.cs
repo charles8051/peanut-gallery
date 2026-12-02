@@ -77,6 +77,21 @@ public class DiffFilterTests
 	}
 
 	[Fact]
+	public void Trim_counts_only_the_cut_segment_when_two_files_share_a_parsed_path()
+	{
+		// Both headers parse to the same Path today (#97), so matching cuts by path would count the
+		// kept file as cut too.
+		var small = "diff --git a/a/Release Notes.md b/a/Release Notes.md\n@@ -0,0 +1 @@\n+x\n";
+		var big = "diff --git a/b/Other Notes.md b/b/Other Notes.md\n@@ -0,0 +1 @@\n+" + new string('y', 400) + "\n";
+		var diff = Diff.Parse(big + small); // big first: the last segment keeps its trailing newline
+		Assert.Equal(diff.Files[0].Path, diff.Files[1].Path);
+
+		var trim = DiffTrim.Of(diff, new DiffFilterPolicy([], MaxBytes: 100));
+
+		Assert.Equal(System.Text.Encoding.UTF8.GetByteCount(big.TrimEnd('\n')), trim.CutBytes);
+	}
+
+	[Fact]
 	public void Trim_of_a_diff_under_budget_cuts_nothing()
 	{
 		var trim = DiffTrim.Of(Diff.Parse("diff --git a/a.cs b/a.cs\n@@ -1 +1 @@\n-1\n+2\n"), DiffFilterPolicy.Default);

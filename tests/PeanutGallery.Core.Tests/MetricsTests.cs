@@ -208,6 +208,14 @@ public class MetricsCodecTests
 	}
 
 	[Fact]
+	public void A_non_integer_number_drops_its_line_and_not_the_rest_of_the_read()
+	{
+		var bad = """{"v":2,"repo":"a/b","pr":1,"sha":"s","ts":"t","panel":"fixed","trim":{"c":1.5},"p":[]}""";
+		Assert.Null(MetricsCodec.ReadLine(bad));
+		Assert.Single(MetricsCodec.ReadLines([bad, MetricsCodec.WriteLine(Sample())]));
+	}
+
+	[Fact]
 	public void A_line_from_before_the_trim_field_reads_as_not_recorded_rather_than_untrimmed()
 	{
 		var old = MetricsCodec.ReadLine(PreVerdictLine)!;
