@@ -196,6 +196,35 @@ public static class ConfigValidation
 			}
 		}
 
+		// In seedAndAuto the seed is pinned untruncated (PanelResolution.Merge never drops a persona
+		// the operator configured), but PanelCodec.Extract clamps every pin to the cap on read, so an
+		// oversized seed reviews at full size on the first turn and shrinks on every turn after.
+		// The seed is per repo (the personas assigned to it, de-duplicated by id as Merge does), so
+		// the bound is checked per repo rather than against the whole persona list.
+		if (mode == PanelMode.SeedAndAuto)
+		{
+			foreach (var r in config.Repos)
+			{
+				var seedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+				foreach (var a in config.Assignments)
+				{
+					if (a.RepoName == r.Name && personaIds.Contains(a.PersonaId))
+					{
+						seedIds.Add(a.PersonaId);
+					}
+				}
+
+				if (seedIds.Count > PanelFence.MaxPersonas)
+				{
+					problems.Add(new ConfigProblem(
+						$"repo:{r.Name}",
+						$"panel mode 'seedAndAuto' seeds {seedIds.Count} personas but the panel cap is "
+						+ $"{PanelFence.MaxPersonas}; the pinned panel would lose "
+						+ $"{seedIds.Count - PanelFence.MaxPersonas} of them after the first turn"));
+				}
+			}
+		}
+
 		return problems;
 	}
 }

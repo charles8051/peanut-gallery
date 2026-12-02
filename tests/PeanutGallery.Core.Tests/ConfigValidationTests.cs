@@ -159,6 +159,54 @@ public class ConfigValidationTests
 		Assert.Contains(problems, p => p.Message.Contains("no personas to seed"));
 	}
 
+	// ---- seed size vs the pin clamp (#26) ----
+
+	[Fact]
+	public void Seed_and_auto_with_a_seed_over_the_cap_is_a_config_problem()
+	{
+		var over = PanelFence.MaxPersonas + 1;
+		var problems = ConfigValidation.Validate(
+			PanelConfig(PanelMode.SeedAndAuto, new ModelRef("openrouter", "m"), personas: over));
+
+		var problem = Assert.Single(problems);
+		Assert.Equal("repo:r", problem.Scope);
+		Assert.Contains($"seeds {over} personas", problem.Message);
+		Assert.Contains($"cap is {PanelFence.MaxPersonas}", problem.Message);
+	}
+
+	[Fact]
+	public void Seed_and_auto_with_a_seed_at_the_cap_is_valid()
+	{
+		Assert.Empty(ConfigValidation.Validate(
+			PanelConfig(PanelMode.SeedAndAuto, new ModelRef("openrouter", "m"), personas: PanelFence.MaxPersonas)));
+	}
+
+	[Fact]
+	public void The_seed_cap_counts_personas_per_repo_not_in_total()
+	{
+		// Each repo seeds only the personas assigned to it, so two repos at the cap are fine even
+		// though the persona list as a whole is over it.
+		var cap = PanelFence.MaxPersonas;
+		var config = PanelConfig(PanelMode.SeedAndAuto, new ModelRef("openrouter", "m"), personas: cap * 2) with
+		{
+			Repos = [new RepoTarget("a", "."), new RepoTarget("b", ".")],
+			Assignments = Enumerable.Range(0, cap * 2)
+				.Select(i => new Assignment($"p{i}", i < cap ? "a" : "b")).ToList(),
+		};
+
+		Assert.Empty(ConfigValidation.Validate(config));
+	}
+
+	[Fact]
+	public void Fixed_and_auto_modes_do_not_bound_the_configured_panel()
+	{
+		// Neither mode pins the configured panel, so the read-side clamp never sees it.
+		var over = PanelFence.MaxPersonas + 1;
+		Assert.Empty(ConfigValidation.Validate(PanelConfig(PanelMode.Fixed, null, personas: over)));
+		Assert.Empty(ConfigValidation.Validate(
+			PanelConfig(PanelMode.Auto, new ModelRef("openrouter", "m"), personas: over)));
+	}
+
 	[Fact]
 	public void A_well_formed_auto_config_validates()
 	{
