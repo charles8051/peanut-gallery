@@ -84,7 +84,10 @@ A **corpus** is a versioned manifest of cases plus a snapshot of each case. The 
 bundle holding `baseSha` and `headSha` with their full trees, plus the extracted diff. Any arm can
 materialise a worktree from the bundle, including repo-tier personas and external tools that read
 unchanged files. A repository with submodules gets one more bundle per submodule, holding every commit
-its gitlinks pin at `baseSha` and at `headSha`. If a submodule commit cannot be fetched, `corpus add` rejects the case. Cases never
+its gitlinks pin at `baseSha` and at `headSha`. If a submodule commit cannot be fetched, `corpus add` rejects the case.
+A bundle holds Git LFS pointers, not their contents, so the snapshot also stores the LFS objects
+referenced at every pinned commit, submodules included. If an LFS object cannot be fetched,
+`corpus add` rejects the case. Cases never
 need a live checkout or network access once snapshotted.
 
 ### Arm
