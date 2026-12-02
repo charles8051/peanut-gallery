@@ -66,7 +66,7 @@ internal static class Program
 }
 
 /// <summary>A user-facing error: printed without a stack trace, exits non-zero.</summary>
-internal sealed class CliError(string message) : Exception(message);
+internal class CliError(string message) : Exception(message);
 
 /// <summary>Minimal, reflection-free argument bag: <c>--key value</c>, <c>--flag</c>, and positionals.</summary>
 internal sealed class Args

@@ -63,6 +63,13 @@ public static class ReviewGate
 		: new(CommitState.Success, $"Review skipped: {reason}");
 
 	/// <summary>
+	/// The diff was too large for GitHub to serve, so no reviewer ran. Error, as for any run where no
+	/// reviewer reported: passing it would let the largest PRs merge on a review nobody did.
+	/// </summary>
+	public static CommitStatus DiffTooLarge(string headSha) =>
+		new(CommitState.Error, $"Not reviewed: {Sha.Short(headSha)} is over GitHub's 300-file diff limit");
+
+	/// <summary>
 	/// The verdict of a finished run, read from the panel body this run rendered. Only panel mode can
 	/// be judged: per-persona comments are each a partial picture, and a gate that passed on them
 	/// would pass on whichever it happened to read.
