@@ -40,6 +40,16 @@
 ## Config / contract changes
 <!-- New PeanutConfig fields, persona/provider shape, JSON shape. -->
 
+## Measurement (only if this change is judged by an A/B)
+<!-- Delete this section if the change is not measured. Distilled from three prior A/Bs (#30);
+     their write-ups keep the detail. -->
+- [ ] Gates are staged cheapest-first, each with its call cost. A stage that cannot change the decision is not bought.
+- [ ] Every cell has a precondition, checked before the matrix is bought, that arm A reproduces the phenomenon. A cell with no data is not a fail.
+- [ ] No cell's arms are byte-identical by construction: the change under test is actually emitted on it.
+- [ ] Cells are chosen from the `pg-metrics` ledger's finding yield. A cell that yields one finding cannot carry a percentage band.
+- [ ] Power is computed for the design actually run, including any screening on arm A.
+- [ ] Amendments are committed before the run they govern, and justified by reasoning, never by a number already seen.
+
 ## Out of scope
 <!-- What this feature deliberately does not do. -->
 
