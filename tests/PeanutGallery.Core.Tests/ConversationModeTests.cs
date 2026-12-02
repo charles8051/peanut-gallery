@@ -294,6 +294,8 @@ public class ConversationModeTests
 	[InlineData("{\"withdrawn\":\"oops\"}")]
 	[InlineData("{\"withdrawn\":[],\"resolved\":\"oops\"}")]
 	[InlineData("{\"summary\":\"looks fine\",\"findings\":[]}")]
+	[InlineData("{\"withdrawn\":[{\"title\":\"null deref\"}],\"resolved\":[]}")]
+	[InlineData("{\"withdrawn\":[\"null deref\", 7]}")]
 	public void TryParse_answers_null_for_a_reply_it_cannot_read(string? reply)
 	{
 		Assert.Null(ReconcileParser.TryParse(reply));

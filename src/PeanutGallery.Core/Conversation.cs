@@ -244,10 +244,14 @@ public static class ReconcileParser
 		}
 	}
 
-	/// <summary>True when <paramref name="name"/> is an array, false when it is present as anything
-	/// else, null when it is absent.</summary>
+	/// <summary>True when <paramref name="name"/> is an array of strings, false when it is present
+	/// as anything else, null when it is absent. An array of objects is a different schema, and
+	/// reading it as "nothing named" would mark the comments answered.</summary>
 	private static bool? VerdictArray(JsonElement root, string name) =>
-		root.TryGetProperty(name, out var value) ? value.ValueKind == JsonValueKind.Array : null;
+		root.TryGetProperty(name, out var value)
+			? value.ValueKind == JsonValueKind.Array
+				&& value.EnumerateArray().All(el => el.ValueKind == JsonValueKind.String)
+			: null;
 
 	private static IReadOnlyList<string> ReadTitles(JsonElement root, string name)
 	{
