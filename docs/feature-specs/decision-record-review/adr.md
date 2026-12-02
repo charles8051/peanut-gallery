@@ -73,8 +73,8 @@ would skip anyway. `queue: max`, which keeps every pending run, would queue obso
 GitHub orders runs by when they reach the group and does not guarantee that order follows the pushes. If an older
 push's run arrives last, it cancels the newer pending run, then exits through supersession, and the current head gets
 no record review until the next push. The record workflow posts no status, so the cost is a missing review comment on
-that head, visible because the comment names the head it reviewed. Phase 1's test pull request counts how often it
-happens; if it is not rare, the workflow moves to `queue: max`.
+that head, visible because the comment names the head it reviewed. If a merged record pull request is found whose record
+comment did not review its final head, the workflow moves to `queue: max`.
 
 A group shared with the main workflow was considered, to serialize the two writers of the per-pull-request metrics
 ledger. It would make the main review, and the required `peanut-gallery` status, wait behind a record review. An
