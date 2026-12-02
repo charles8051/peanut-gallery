@@ -11,7 +11,7 @@ type: feature-spec
 | Field        | Value        |
 |--------------|--------------|
 | Created      | 2026-09-27   |
-| Last Updated | 2026-09-27   |
+| Last Updated | 2026-12-02   |
 
 ## Purpose
 
@@ -84,7 +84,8 @@ the verdict leaves the status `pending`, which holds the merge. A 403 names the 
 1. `commit-status: 'true'` on the action step.
 2. `statuses: write` in the workflow's `permissions`.
 3. `"comment": "panel"` in the config (the bundled default already has it).
-4. A `concurrency` group keyed on the PR number, covering both triggers.
+4. A `concurrency` group keyed on the PR number, covering pushes and the comments the
+   action acts on (the README has the expression).
 5. Add `peanut-gallery` to the branch's required status checks.
 
 Every run writes the same context on the same head SHA, and GitHub keeps the latest status
@@ -93,6 +94,16 @@ posted after a newer run's `pending`. The concurrency group rules that out by ru
 review per PR at a time. The panel comment already needs that to keep a single writer, so
 the gate adds no requirement the comment did not have. The gate does not order statuses
 itself.
+
+The group admits only comments the action will act on: a `User` comment on a PR from an
+`OWNER`, `MEMBER` or `COLLABORATOR`, the same test as `GitHubEventGuard`. GitHub keeps one
+waiting run per group and cancels the one it replaces, and workflow-level concurrency
+applies before the job's `if:`. A bot comment posted just after a push used to replace
+the push's waiting run, then skip, leaving the new head with no status
+([#22](https://github.com/charles8051/peanut-gallery/issues/22)). Other comments get a
+group of their own. The action refuses them and writes nothing, so they need no ordering.
+A comment that is admitted and replaces a waiting push run loses nothing: the head moved,
+so the comment run reviews it in full and posts the status for it.
 
 `action.yml` pins a prebuilt image, and the pin can only name a build of an earlier commit.
 The commit that adds the input therefore pins an image that ignores it. The input takes

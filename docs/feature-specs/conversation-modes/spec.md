@@ -153,7 +153,10 @@ said so in an earlier draft. A comment-triggered job takes the review's
 previously *pending* run in a group — so a comment posted seconds after a push can cancel
 the queued review **of the pushed code**, leaving the PR with no `review` check at all.
 Observed on this feature's own PR. That is a workflow-level interaction this gate does not
-fix and should not claim to; it is tracked separately. A workflow `if:` is therefore worth
+fix and should not claim to. The concurrency group now admits only comments the action
+will act on, and an admitted comment reviews the moved head itself
+([#22](https://github.com/charles8051/peanut-gallery/issues/22), see the
+[commit-status gate](../commit-status-gate/spec.md)). A workflow `if:` is still worth
 having as an efficiency filter, provided it is written to err **broad**.
 
 ## Constraint: `reconcile` requires `comment: panel`

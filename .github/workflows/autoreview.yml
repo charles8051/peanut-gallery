@@ -24,8 +24,24 @@ permissions:
 # queues (A completes, then B runs) — both green, and the serialization keeps the
 # persona-comment writes single-writer. A genuinely stale run (head moved on) early-exits
 # green inside the action (Supersession), so it doesn't need cancelling either.
+#
+# Only a comment the action will act on joins the PR's group (issue #22). GitHub keeps one
+# PENDING run per group and cancels the one it replaces, and workflow-level concurrency
+# applies before the job `if:` is read. So a bot comment (another review bot posts within
+# seconds of every push) used to queue here, cancel the push's pending review, then skip -
+# leaving the new head with no review and no `peanut-gallery` status. The predicate below
+# is the action's own comment gate (GitHubEventGuard: a User, OWNER/MEMBER/COLLABORATOR,
+# on a PR). Anything else gets a group of its own; the action refuses it and writes
+# nothing, so it needs no ordering. A comment that does join and replaces a pending push
+# is safe: it reviews the live head, because a moved head always gets a full review.
 concurrency:
-  group: peanut-gallery-review-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: >-
+    ${{ (github.event_name != 'issue_comment' ||
+    (github.event.issue.pull_request &&
+    github.event.comment.user.type == 'User' &&
+    contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
+    && format('peanut-gallery-review-{0}', github.event.pull_request.number || github.event.issue.number)
+    || format('peanut-gallery-ignored-{0}', github.run_id) }}
   cancel-in-progress: false
 
 jobs:

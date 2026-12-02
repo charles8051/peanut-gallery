@@ -81,7 +81,13 @@ permissions:
   pull-requests: write
   statuses: write
 concurrency:
-  group: peanut-gallery-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: >-
+    ${{ (github.event_name != 'issue_comment' ||
+    (github.event.issue.pull_request &&
+    github.event.comment.user.type == 'User' &&
+    contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
+    && format('peanut-gallery-{0}', github.event.pull_request.number || github.event.issue.number)
+    || format('peanut-gallery-ignored-{0}', github.run_id) }}
   cancel-in-progress: false
 # ...
       - uses: charles8051/peanut-gallery@<sha>
@@ -96,7 +102,10 @@ conversation clears it too, if the comment trigger above is on. Needs the defaul
 `"comment": "panel"`. Details: [commit-status gate](docs/feature-specs/commit-status-gate/spec.md).
 
 The concurrency group runs one review per PR at a time. Without it, an older run can finish
-after a newer one started and overwrite the newer run's status.
+after a newer one started and overwrite the newer run's status. Only comments the action
+will answer join it: GitHub keeps one waiting run per group and cancels the one it
+replaces, so a bot's comment just after a push would otherwise cancel that push's review
+and leave the new head with no status.
 
 ## The default panel
 
