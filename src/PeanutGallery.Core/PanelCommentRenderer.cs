@@ -114,10 +114,11 @@ public static class PanelCommentRenderer
 	///
 	/// <para>That is sound because of an invariant this renderer holds and a test pins: <b>no
 	/// authored text ever reaches column 0.</b> Every single-line authored fragment — title, file,
-	/// lens, persona name, model, non-reporting reason, resolved and withdrawn titles — goes
-	/// through <see cref="CommentRenderer.OneLine"/>, and the one field allowed to be several lines,
-	/// a finding body, has EVERY line of it re-indented under its bullet, not just the first. Break
-	/// that invariant and a model-authored newline can plant a sentinel here.</para>
+	/// lens, persona name, model, non-reporting reason, resolved and withdrawn titles — is flattened
+	/// to one line (<see cref="ModelText.Inline"/>, or <see cref="CommentRenderer.OneLine"/> inside a
+	/// code span), and the one field allowed to be several lines, a finding body, goes through
+	/// <see cref="ModelText.Block"/> and has EVERY line of it re-indented under its bullet, not just
+	/// the first. Break that invariant and a model-authored newline can plant a sentinel here.</para>
 	/// </summary>
 	public static bool ReportsNoFindings(string commentBody)
 	{
@@ -168,13 +169,13 @@ public static class PanelCommentRenderer
 		if (report.Resolved.Count > 0)
 		{
 			sb.Append("\n**Resolved since last push:** ")
-				.Append(string.Join("; ", report.Resolved.Select(CommentRenderer.OneLine))).Append('\n');
+				.Append(string.Join("; ", report.Resolved.Select(ModelText.Inline))).Append('\n');
 		}
 
 		if (report.Withdrawn.Count > 0)
 		{
 			sb.Append("\n**Withdrawn (author-explained):** ")
-				.Append(string.Join("; ", report.Withdrawn.Select(CommentRenderer.OneLine))).Append('\n');
+				.Append(string.Join("; ", report.Withdrawn.Select(ModelText.Inline))).Append('\n');
 		}
 
 		if (report.Reconciled)
@@ -228,7 +229,7 @@ public static class PanelCommentRenderer
 		{
 			sb.Append("_Panel: ")
 				.Append(string.Join(", ", reported.Select(m =>
-					$"{CommentRenderer.OneLine(m.Name)} (`{CommentRenderer.OneLine(m.Model)}`)")))
+					$"{ModelText.Inline(m.Name)} (`{CommentRenderer.OneLine(m.Model)}`)")))
 				.Append("._\n");
 		}
 
@@ -237,9 +238,9 @@ public static class PanelCommentRenderer
 		{
 			sb.Append("_Did not report: ")
 				.Append(string.Join("; ", missing.Select(m =>
-					CommentRenderer.OneLine(m.NotReportedReason) is { Length: > 0 } r
-						? $"{CommentRenderer.OneLine(m.Name)} ({r})"
-						: CommentRenderer.OneLine(m.Name))))
+					ModelText.Inline(m.NotReportedReason) is { Length: > 0 } r
+						? $"{ModelText.Inline(m.Name)} ({r})"
+						: ModelText.Inline(m.Name))))
 				.Append("._\n");
 		}
 	}
@@ -323,7 +324,7 @@ public static class PanelCommentRenderer
 	// Lens names reach the panel from a persona config and, in auto mode, from an orchestrator
 	// model. Folded like every other single-line authored fragment.
 	private static string Lenses(IReadOnlyList<string> lenses) =>
-		string.Join(", ", lenses.Select(CommentRenderer.OneLine));
+		string.Join(", ", lenses.Select(ModelText.Inline));
 
 	private static void AppendFindingBullet(StringBuilder sb, AttributedFinding af, string indent)
 	{
@@ -340,7 +341,7 @@ public static class PanelCommentRenderer
 			sb.Append("` — ");
 		}
 
-		sb.Append("**").Append(CommentRenderer.OneLine(f.Title)).Append("**");
+		sb.Append("**").Append(ModelText.Inline(f.Title)).Append("**");
 
 		// The attribution: dedup the issue, keep the voices. It stays on every bullet even inside a
 		// cluster whose heading already lists the union - the heading says who is in the room, the
@@ -353,10 +354,11 @@ public static class PanelCommentRenderer
 
 		// The body is the one authored field allowed to be several lines, and it stays inside its
 		// bullet because EVERY line of it is re-indented, not just the first.
-		if (!string.IsNullOrWhiteSpace(f.Body))
+		var body = ModelText.Block(f.Body);
+		if (body.Length > 0)
 		{
 			sb.Append("  \n").Append(indent).Append("  ")
-				.Append(f.Body.Replace("\n", "\n" + indent + "  "));
+				.Append(body.Replace("\n", "\n" + indent + "  "));
 		}
 
 		sb.Append('\n');
@@ -549,8 +551,8 @@ public static class PanelCommentRenderer
 			.Append(" dropped on an adversarial second pass:**\n");
 		foreach (var r in refuted)
 		{
-			sb.Append("- **").Append(CommentRenderer.OneLine(r.Title)).Append("**");
-			var why = CommentRenderer.OneLine(r.Why);
+			sb.Append("- **").Append(ModelText.Inline(r.Title)).Append("**");
+			var why = ModelText.Inline(r.Why);
 			if (why.Length > 0)
 			{
 				sb.Append("  \n  ").Append(why);
