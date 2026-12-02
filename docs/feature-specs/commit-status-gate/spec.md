@@ -53,8 +53,9 @@ green. A commit status is written against a SHA, so either trigger can set it.
 |---|---|---|
 | Review starts | `pending` | `Reviewing <sha>` |
 | Whole panel reported, board empty | `success` | `No findings at <sha>` |
-| Board carries findings | `failure` | `Findings to address at <sha>` |
+| Board carries findings raised at `<sha>` | `failure` | `Findings to address at <sha>` |
 | Board empty, a reviewer did not report | `error` | `Partial review at <sha>: …` |
+| Only findings carried from a reviewer that did not review `<sha>` | `error` | `Partial review at <sha>: …` |
 | No reviewer reached the head | `error` | `No reviewer reported <sha>` |
 | Config uses `perPersona` comments | `error` | asks for `"comment": "panel"` |
 | Skip label or marker | `success` | `Review skipped: <reason>` |

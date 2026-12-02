@@ -5,7 +5,11 @@ using System.Text;
 namespace PeanutGallery.Core;
 
 /// <summary>One persona's contribution to the panel's findings.</summary>
-public sealed record PersonaFindings(string PersonaId, string Lens, IReadOnlyList<Finding> Findings);
+/// <param name="CarriedFrom">The commit this persona last reviewed, when it did NOT
+/// review the current head (it failed, timed out or is still running) and its standing findings are
+/// being re-shown. Null when the persona reviewed the head this panel speaks for.</param>
+public sealed record PersonaFindings(
+	string PersonaId, string Lens, IReadOnlyList<Finding> Findings, string? CarriedFrom = null);
 
 /// <summary>
 /// A finding plus who raised it. <see cref="Lenses"/> holds every persona that reported it, so a
@@ -13,7 +17,10 @@ public sealed record PersonaFindings(string PersonaId, string Lens, IReadOnlyLis
 /// attribution. Losing the lens would strip the why-this-reviewer-cares signal that is the entire
 /// point of running a panel rather than one reviewer.
 /// </summary>
-public sealed record AttributedFinding(Finding Finding, IReadOnlyList<string> Lenses);
+/// <param name="CarriedFrom">Set only when EVERY persona that raised this finding last reviewed an
+/// earlier commit: the SHA the first of them last reviewed. One reviewer re-raising it at the head is
+/// enough to make it a finding about the head (#38).</param>
+public sealed record AttributedFinding(Finding Finding, IReadOnlyList<string> Lenses, string? CarriedFrom = null);
 
 /// <summary>What the panel is saying, once merged.</summary>
 /// <param name="Merged">How many duplicate reports were collapsed - disclosed, not hidden.</param>
@@ -49,6 +56,7 @@ public static class FindingSynthesis
 	{
 		var order = new List<string>();
 		var groups = new Dictionary<string, (Finding Best, List<string> Lenses)>(StringComparer.Ordinal);
+		var carriedFrom = new Dictionary<string, string?>(StringComparer.Ordinal);
 
 		foreach (var c in contributions)
 		{
@@ -59,7 +67,13 @@ public static class FindingSynthesis
 				{
 					order.Add(key);
 					groups[key] = (f, [c.Lens]);
+					carriedFrom[key] = c.CarriedFrom;
 					continue;
+				}
+
+				if (c.CarriedFrom is null)
+				{
+					carriedFrom[key] = null;
 				}
 
 				if (!group.Lenses.Contains(c.Lens, StringComparer.OrdinalIgnoreCase))
@@ -79,7 +93,7 @@ public static class FindingSynthesis
 		{
 			var (best, lenses) = groups[key];
 			collapsed += lenses.Count - 1;
-			merged.Add(new AttributedFinding(best, lenses));
+			merged.Add(new AttributedFinding(best, lenses, carriedFrom[key]));
 		}
 
 		return new SynthesisResult(merged, collapsed);
