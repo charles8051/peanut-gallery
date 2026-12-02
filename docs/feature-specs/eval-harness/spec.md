@@ -242,8 +242,9 @@ A ladder, each verdict cached by content hash:
    its case, likely matches first. A finding that cites a nearby call site or a broader range can
    still match. The judge runs at temperature 0, and its prompt is part of the scoring config hash.
    A finding matched only to a known-false entry is labelled `noise` and stops here. A finding
-   matched to both a defect and a known-false entry is credited to the defect. The known-false match
-   is recorded in the trace but does not count as noise.
+   matched to both a defect and a known-false entry is `ambiguous`. It goes to the human queue, and
+   the human's verdict decides whether it counts toward recall or noise. Until then it counts toward
+   neither, and the report shows the number of open ambiguous findings beside recall.
 3. **Human adjudication.** Findings that match neither go to a queue. A human marks each as
    `true-novel`, `noise`, or `duplicate-of`. A `true-novel` label becomes an `adjudicated` defect in
    the next corpus version.
