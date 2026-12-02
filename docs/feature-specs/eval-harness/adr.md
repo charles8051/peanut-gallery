@@ -50,13 +50,19 @@ Running orchestrator and reviewers together confounds their noise. One bad orche
 like a weak reviewer. Freezing the panel is also cheaper: `k` orchestrator calls per case instead of
 `k × m`.
 
-## Decision 4: Every model call is cached by content and trial index
+## Decision 4: Every model turn is cached by content and run coordinates
 
-The cache key is the hash of model, sampling parameters, messages, tools and trial index. A resumed
-experiment re-issues nothing that succeeded. Re-scoring never calls a reviewer.
+The cache sits at the `IChatClient` seam, beneath the tool-invocation loop, so each model turn is
+cached on its own. An `IReviewer` wrapper would see a repo-tier tool loop as one call and could not
+resume it partway.
 
-Trial index is in the key on purpose. Without it, five "trials" of a cell would be one call returned
-five times.
+The cache key is the hash of model, sampling parameters, messages, tools and the run coordinates:
+case, cell, orchestrator trial and reviewer trial. A resumed experiment re-issues nothing that
+succeeded. Re-scoring never calls a reviewer.
+
+The coordinates are in the key on purpose. Without the trial indexes, five "trials" of a cell would
+be one call returned five times. Without the orchestrator trial, two orchestrator trials that
+produced the same panel would share one reviewer sample.
 
 ## Decision 5: Ground truth is graded by source, and scorer agreement is reported
 

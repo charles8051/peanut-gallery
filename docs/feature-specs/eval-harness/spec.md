@@ -41,7 +41,7 @@ These come from the `ab-*.md` documents under `docs/feature-specs/`.
 | Arms had to be "two builds" because prompts are compiled constants ([ab-disproportion-lens](../auto-panel/ab-disproportion-lens.md)). | Prompts become values that an arm can override. |
 | n=1 per cell gave a variance that matched the effect ([ab-evaluation](../auto-panel/ab-evaluation.md)). | Trials per cell are a first-class parameter. Reports show intervals, not point counts. |
 | A local judge was anti-correlated with truth ([ab-local-inference](../auto-panel/ab-local-inference.md)). | Any automated scorer is calibrated against human labels, and its agreement is reported. |
-| Diffs had to be reconstructed as first pushed, not as merged. | The case format stores the first-push commit and refuses a merged diff. |
+| Diffs had to be reconstructed as first pushed, not as merged. | The case format stores the first-push commit. A merged head appears only as the base of a seeded case, labelled as such. |
 | Each write-up states that nothing changed after results were seen. | The experiment file is frozen and hashed before the first call. Results reference that hash. |
 
 ## Concepts
@@ -56,7 +56,9 @@ One unit of review input.
 |---|---|
 | `id` | Stable id, for example `peanut-gallery#82@1a4bddf` |
 | `repo`, `pr` | Source pull request |
-| `baseSha`, `headSha` | Merge base and the first-pushed head. The diff is `baseSha..headSha`. |
+| `baseSha`, `headSha` | Merge base and the head under review. The diff is `baseSha..headSha`. |
+| `origin` | `first-push` (`headSha` is the PR's first-pushed commit) or `seeded` (see below) |
+| `seededFrom` | For a seeded case only: the source PR's merged head and the seed patch applied to it |
 | `intent` | PR title and body as first written. Both arms see the same text. |
 | `defects` | Known defects present at `headSha` (see below) |
 | `exposure` | `public` or `private`. Gates which arms may see the case. |
@@ -72,10 +74,16 @@ A `Defect` has a file, a line range at `headSha`, a one-sentence description, a 
 | `seeded` | A bug deliberately injected into a clean merged diff | None, but synthetic |
 | `adjudicated` | A novel finding from an earlier experiment, confirmed by a human | Grows the ground truth over time |
 
+A seeded defect does not exist at any real commit. A seeded case therefore has `origin: seeded`, and
+its `headSha` is a synthetic commit: the seed patch applied on top of the source PR's merged head.
+`seededFrom` keeps the real provenance. A first-push case is never rewritten into a seeded one.
+
 A case with no defects is a **clean control**. Clean controls measure noise.
 
-A **corpus** is a versioned manifest of cases plus a content-addressed snapshot of each diff and the
-changed files at `headSha`. Cases never need a live checkout once snapshotted.
+A **corpus** is a versioned manifest of cases plus a snapshot of each case. The snapshot is a git
+bundle holding `baseSha` and `headSha` with their full trees, plus the extracted diff. Any arm can
+materialise a worktree from the bundle, including repo-tier personas and external tools that read
+unchanged files. Cases never need a live checkout or network access once snapshotted.
 
 ### Arm
 
@@ -102,7 +110,7 @@ An external arm declares the exposure it needs. A third-party service needs `pub
   "id": "orchestrator-vs-reviewer-01",
   "corpus": "corpora/pg-public@v3",
   "cases": { "tags": ["csharp"], "exclude": { "defectSource": ["review-caught"] } },
-  "trials": 5,
+  "trials": { "orchestrator": 3, "reviewer": 3 },  // a plain number for the other designs
   "design": "crossed-stages",          // or "factorial", "one-at-a-time"
   "base": "arms/seed-and-auto.json",  // the production arm all variants start from
   "factors": {
@@ -120,8 +128,12 @@ An external arm declares the exposure it needs. A third-party service needs `pub
 }
 ```
 
-`plan` expands it into cells (one per factor combination) and runs (cell × case × trial). It prints
-the run count and a cost estimate, and refuses to schedule a `private` case to an arm that needs
+`plan` expands it into cells (one per factor combination) and runs. For `factorial` and
+`one-at-a-time`, `trials` is one number and runs are cell × case × trial. For `crossed-stages`,
+`trials` names both stage counts, and the counts follow the formulas in
+[Separating the orchestrator from the reviewers](#separating-the-orchestrator-from-the-reviewers).
+The cost estimate and the budget check use the same expansion. `plan` prints the run count and the
+cost estimate, and refuses to schedule a `private` case to an arm that needs
 `public`. Before the first call, the harness writes the expanded plan and its hash. Results reference
 that hash.
 
@@ -146,9 +158,15 @@ different downstream stages.
 
 The `crossed-stages` design runs in two passes:
 
-1. **Panel pass.** For each case, run every orchestrator level `k` times. Store each resulting panel
-   as an artifact. Orchestrator noise and orchestrator choice are now both captured.
-2. **Review pass.** For each stored panel, run every reviewer level `m` times with the panel frozen.
+1. **Panel pass.** For each case, run every orchestrator level `k` times (`trials.orchestrator`).
+   Store each resulting panel as an artifact. Orchestrator noise and orchestrator choice are now both
+   captured.
+2. **Review pass.** For each stored panel, run every reviewer level `m` times (`trials.reviewer`)
+   with the panel frozen.
+
+With `O` orchestrator levels, `R` reviewer levels, `B` brief levels and `C` cases, the panel pass is
+`C × O × k` orchestrator calls and the review pass is `C × O × k × R × B × m` review runs. `plan`
+reports both numbers.
 
 Each review trial carries a known (orchestrator, orchestrator-trial, reviewer, reviewer-trial)
 tuple. The scores then decompose into a model of the form
@@ -172,24 +190,30 @@ Brief experiments hold everything fixed except the user-turn brief:
 `orchestrator` vs `generic` measures what the starting context is worth. `swapped` holds the lens set
 fixed while the wording changes, separating "chose the right lens" from "wrote a good brief".
 
-Two reference panels bound the orchestrator's contribution:
+Two reference panels give the orchestrator's panels something to be compared against:
 
-- `panel:oracle`: hand-written from the case's known defects, one persona aimed at each. The upper
-  bound on what lens choice can achieve.
+- `panel:oracle`: hand-written from the case's known defects, one persona aimed at each. A strong
+  reference, not a bound. Reviewer noise, and defects adjudicated after the oracle was written, can
+  let another panel score above it.
 - `panel:random`: the same number of personas, lenses drawn from a fixed pool.
 
-The orchestrator's normalised value on a case is `(score − random) / (oracle − random)`.
+The report shows the orchestrator's score beside both references, paired by case, with intervals.
+It does not compute a normalised ratio. A per-case `(score − random) / (oracle − random)` is
+undefined when the references tie and misleading when the oracle scores below random, and both
+happen with stochastic reviewers.
 
 ## Scoring
 
 ### Matching findings to defects
 
-A ladder, each step cheaper than the next and each verdict cached by content hash:
+A ladder, each verdict cached by content hash:
 
 1. **Location.** A finding whose cited file matches and whose line range overlaps the defect within a
-   window counts as a candidate match.
-2. **Semantic matcher.** A fixed, strong judge model decides whether a candidate finding describes
-   the defect. It runs at temperature 0, and its prompt is part of the scoring config hash.
+   window is a likely match. Location orders the work. It never rules a pairing out.
+2. **Semantic matcher.** A fixed, strong judge model decides whether a finding describes a defect.
+   Every finding is checked against every defect in its case, likely matches first. A finding that
+   cites a nearby call site or a broader range can still match. Cases carry few defects, so this
+   stays cheap. The judge runs at temperature 0, and its prompt is part of the scoring config hash.
 3. **Human adjudication.** Findings that match no defect go to a queue. A human marks each as
    `true-novel`, `noise`, or `duplicate-of`. A `true-novel` label becomes an `adjudicated` defect in
    the next corpus version.
@@ -198,8 +222,9 @@ Before any matcher result counts, a human-labelled calibration set is run throug
 states matcher agreement (Cohen's kappa) beside every result that depends on it. A matcher below the
 configured agreement threshold fails the score step.
 
-Labels are keyed by a finding's normalised content hash, so the same finding text from a later run
-reuses its label.
+Labels are keyed by the case id plus the finding's normalised content hash. The same finding text
+on the same case in a later run reuses its label. The same text on a different case is adjudicated
+again, because ground truth is per case. The label cache and the adjudication queue use the same key.
 
 ### Metrics
 
@@ -223,14 +248,11 @@ result. Earlier write-ups showed they mislead.
 An external arm implements one port: given a case snapshot, return findings with file, line, title
 and body. The harness normalises them into the same `Finding` shape and scores them the same way.
 
-The CodeRabbit adapter has two possible transports:
+The CodeRabbit adapter uses the CodeRabbit CLI. It materialises a worktree at `headSha` from the case
+bundle, runs `coderabbit review --committed --base <baseSha>` with plain output, and parses the
+result. Its limits are the per-hour review quota and local authentication.
 
-| Transport | How | Limits |
-|---|---|---|
-| CLI | Materialise the snapshot as a git worktree at `headSha`, run `coderabbit review --committed --base <baseSha>` with plain output, and parse it | Per-hour review quota, local auth |
-| Mirror PR | Push `baseSha` and `headSha` to a scratch public repository, open a PR, collect the bot's comments, close the PR | Outward-facing, slower, needs a sandbox repo |
-
-The CLI transport is the default. External arms cannot vary temperature or model, and may keep state
+External arms cannot vary temperature or model, and may keep state
 between reviews (CodeRabbit caches and learns). The adapter records the tool version, and the report
 flags any external arm that reviewed the same case twice in one cache window.
 
@@ -243,7 +265,8 @@ correct for it.
 | Project / area | Change type |
 |---|---|
 | `PeanutGallery.Core` | `PromptSet` value, with the current constants as its default. Brief override on `PanelComposition`. No other change. |
-| `PeanutGallery.Engine` | `RecordingReviewer` and `CachingReviewer` decorators over `IReviewer`. Separate verifier model. |
+| `PeanutGallery.Engine` | Separate verifier model. No other change. The cache plugs into the existing `clientFactory` parameter. |
+| `PeanutGallery.Eval` shell | Recording and caching `IChatClient`, a client factory that inserts it |
 | `PeanutGallery.Eval` (new) | `Eval.Core`: Case, Arm, Experiment, Trace, plan expansion, scoring, statistics, all pure. Shell: corpus store, runner, external adapters. |
 | `PeanutGallery.Cli` | `eval` verb group |
 | Action image | None. `PeanutGallery.Eval` is not shipped in the action. |
@@ -262,9 +285,16 @@ correct for it.
 
 ## Shell changes
 
-- **Call cache.** A `CachingReviewer` keyed by `hash(model, sampling, messages, tools, trialIndex)`.
-  The trial index is in the key, so distinct trials are distinct calls. An interrupted experiment
-  resumes without paying twice, and a re-score is free.
+- **Call cache.** Recording and caching sit at the `IChatClient` seam, not around `IReviewer`. A
+  repo-tier `CompleteAsync` runs a tool loop of several model turns, and an `IReviewer` wrapper could
+  only cache the whole loop. The harness passes `ChatClientReviewer` its own `clientFactory`, which
+  places a recording and caching client beneath `UseFunctionInvocation`. Each model turn is then
+  recorded and cached on its own. Tool results are deterministic, because tools read the case bundle.
+- **Cache key.** `hash(model, sampling, messages, tools, runCoordinates)`. The run coordinates are
+  the case id, cell id, orchestrator-trial index and reviewer-trial index. Two orchestrator trials
+  that happen to produce identical panels still get distinct reviewer samples. The coordinates are
+  derived from the expanded plan, so they are the same on resume. An interrupted experiment resumes
+  without paying twice, and a re-score is free.
 - **Runner.** Takes the expanded plan, runs it with a per-provider concurrency limit, and appends one
   trace per run to an append-only ledger. It stops at the budget cap and reports what it did not run.
   It calls `ReviewRunner.RunAsync` with `Publish = null`, the same entry point `--preview` uses, so
@@ -316,6 +346,9 @@ peanut-gallery eval report        <run-id> --store <dir> > report.md
 - Choosing a production default. The harness produces evidence. Each default change is still its own
   decision, recorded in the owning feature's ADR.
 - A hosted dashboard. Reports are markdown.
+- A mirror-PR transport for external arms (pushing cases to a scratch repository for a review bot).
+  The CLI covers the same reviews without publishing case code. Revisit only if the CLI lacks a
+  capability an experiment needs.
 
 ## Open questions
 
