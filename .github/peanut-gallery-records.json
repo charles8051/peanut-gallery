@@ -8,7 +8,7 @@
   ],
   "personas": [
     {
-      "id": "record-reviewer",
+      "id": "record_reviewer",
       "name": "The Record Reviewer",
       "lens": "decision-record",
       "tier": "agent",
@@ -28,7 +28,7 @@
   ],
   "assignments": [
     {
-      "personaId": "record-reviewer",
+      "personaId": "record_reviewer",
       "repoName": "peanut-gallery"
     }
   ],
@@ -43,5 +43,5 @@
       "*.min.js", "*.min.css", "*.Designer.cs", "*.g.cs", "*.generated.cs"
     ]
   },
-  "_comment": "Record review (docs/feature-specs/decision-record-review, phase 1). Run by .github/workflows/record-review.yml, only on pull requests that change a decision record. panel: fixed writes no panel pin, and comment: perPersona with a persona id the main config does not use keeps this comment and session apart from the main review's. Agent tier so the reviewer can check the record's claims against the code; its tools read the checkout, so src/ and tests/ are dropped from the diff only, not from what it can read. ignoreGlobs replaces the default list rather than extending it, so the defaults are repeated after src/** and tests/**."
+  "_comment": "Record review (docs/feature-specs/decision-record-review, phase 1). Run by .github/workflows/record-review.yml, only on pull requests that change a decision record. panel: fixed writes no panel pin, and comment: perPersona with the id record_reviewer keeps this comment and session apart from the main review's. The underscore matters: an id the main panel convenes is a slug of lowercase letters, digits and hyphens (PersonaIdentity.FromLens), so it can never be record_reviewer. Agent tier so the reviewer can check the record's claims against the code; its tools read the checkout, so src/ and tests/ are dropped from the diff only, not from what it can read. ignoreGlobs replaces the default list rather than extending it, so the defaults are repeated after src/** and tests/**."
 }
