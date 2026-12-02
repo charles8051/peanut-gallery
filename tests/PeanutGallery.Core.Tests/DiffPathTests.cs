@@ -69,6 +69,21 @@ public class DiffPathTests
 	}
 
 	[Fact]
+	public void A_quoted_rename_source_is_decoded()
+	{
+		const string raw =
+			"diff --git \"a/old \\\"q\\\".cs\" \"b/new \\\"q\\\".cs\"\n"
+			+ "similarity index 100%\n"
+			+ "rename from \"old \\\"q\\\".cs\"\n"
+			+ "rename to \"new \\\"q\\\".cs\"\n";
+
+		var file = Assert.Single(Diff.Parse(raw).Files);
+
+		Assert.Equal("new \"q\".cs", file.Path);
+		Assert.Equal("old \"q\".cs", file.RenamedFrom());
+	}
+
+	[Fact]
 	public void A_pure_copy_with_spaces_takes_the_copy_to_path()
 	{
 		const string raw =

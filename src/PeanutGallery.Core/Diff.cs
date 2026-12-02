@@ -35,7 +35,7 @@ public sealed record DiffFile(
 
 			if (line.StartsWith("rename from ", StringComparison.Ordinal))
 			{
-				return line["rename from ".Length..].TrimEnd('\r');
+				return Diff.Unquote(line["rename from ".Length..].TrimEnd('\r'));
 			}
 		}
 
@@ -291,7 +291,7 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 	// Git's C-style quoting: "..." with backslash escapes (\\, \", \t, \n and three-digit octal
 	// bytes), the bytes being UTF-8.
 	// Anything not quoted, or malformed, comes back as it was.
-	private static string Unquote(string value)
+	internal static string Unquote(string value)
 	{
 		if (value.Length < 2 || value[0] != '"' || value[^1] != '"')
 		{
