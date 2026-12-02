@@ -241,7 +241,9 @@ A ladder, each verdict cached by content hash:
    or a known-false entry. Every finding is checked against every defect and known-false entry in
    its case, likely matches first. A finding that cites a nearby call site or a broader range can
    still match. The judge runs at temperature 0, and its prompt is part of the scoring config hash.
-   A finding matched to a known-false entry is labelled `noise` and stops here.
+   A finding matched only to a known-false entry is labelled `noise` and stops here. A finding
+   matched to both a defect and a known-false entry is credited to the defect. The known-false match
+   is recorded in the trace but does not count as noise.
 3. **Human adjudication.** Findings that match neither go to a queue. A human marks each as
    `true-novel`, `noise`, or `duplicate-of`. A `true-novel` label becomes an `adjudicated` defect in
    the next corpus version.
@@ -250,8 +252,9 @@ Before any matcher result counts, a human-labelled calibration set is run throug
 states matcher agreement (Cohen's kappa) beside every result that depends on it. A matcher below the
 configured agreement threshold fails the score step.
 
-Labels are keyed by the case id plus the finding's normalised content hash. The same finding text
-on the same case in a later run reuses its label. The same text on a different case is adjudicated
+Labels are keyed by the case id plus a hash of the finding's normalised file, line range, title and
+body. The same finding at the same location on the same case in a later run reuses its label. The
+same text at a different location is a different finding. The same text on a different case is adjudicated
 again, because ground truth is per case. The label cache and the adjudication queue use the same key.
 
 ### Metrics
@@ -267,6 +270,9 @@ again, because ground truth is per case. The label cache and the adjudication qu
 | Cost | USD and tokens, split by stage (orchestrator, review, verify) |
 | Latency | Wall-clock per stage |
 | Failure rate | Runs with any failed persona, by `FailureClass` |
+
+A case with no `introduced` or `exacerbated` defects, a clean control included, has no recall. It
+is left out of recall aggregates and still counts toward noise.
 
 The headline is recall at a fixed noise level, plus cost. Raw finding counts are never a headline
 result. Earlier write-ups showed they mislead.
