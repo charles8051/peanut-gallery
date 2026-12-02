@@ -85,8 +85,8 @@ review job (a full `dotnet restore`/`publish`). It now pulls a prebuilt image in
   config, or the workflow itself), and pushes it to `ghcr.io/charles8051/peanut-gallery`
   under a **moving `:main` tag** plus a `:<sha>`. Neither tag is immutable — a GHCR tag
   can be overwritten, and the **digest** is the stable reference. A docs-only merge does
-  not rebuild, so `:main` can sit behind `main`. The build uses a buildkit **registry
-  cache** (`:buildcache`), and the `Dockerfile` splits the `dotnet restore` into its own
+  not rebuild, so `:main` can sit behind `main`. The build uses the buildkit **GitHub
+  Actions cache** (`type=gha`), and the `Dockerfile` splits the `dotnet restore` into its own
   layer so a source-only change reuses the cached restore.
 - **`action.yml`** pins an image **digest** (`docker://ghcr.io/...@sha256:...`) rather
   than naming `:main`, so a new build does not reach consumers until that pin is bumped
