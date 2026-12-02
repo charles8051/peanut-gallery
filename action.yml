@@ -95,28 +95,27 @@ runs:
   # own improvements. A deliberate trade, not a side effect to discover later.
   #
   # To rebuild from source instead, revert to 'Dockerfile'.
-  # Built from commit 025b55c, step 2 of the sequence above. Provenance, recorded on
+  # Built from commit 77a149d, step 2 of the sequence above. Provenance, recorded on
   # 2026-12-02:
-  #   `docker buildx imagetools inspect :main` -> Digest sha256:76e7c924...,
+  #   `docker buildx imagetools inspect :main` -> Digest sha256:0fb77336...,
   #   MediaType application/vnd.oci.image.index.v1+json
-  #   package version 1684777727, created 2026-12-02T22:54:11Z
-  #   tags ["025b55c1d107d00b69fd37420a13eb8cdd44c7c0", "main"]
+  #   package version 1684862321, created 2026-12-02T23:12:25Z
+  #   tags ["77a149d50d76c74dfe62bd7edb2daf7494c0dd72", "main"]
   # Both tags on one version is the check: it is simultaneously what :main resolves to
-  # and the build of 025b55c, with no second candidate. That commit is "fix(sessions):
-  # keep a merge from the base out of a continued turn's delta (#95)", the tip of main,
-  # with Build Image success on the push.
+  # and the build of 77a149d, with no second candidate. That commit is "fix(workflow):
+  # only comments the action acts on join the review concurrency group (#89)", the tip
+  # of main, with Build Image success on the push.
   #
-  # What this bump moves: between the previous pin's build (dea48a4) and 025b55c,
-  # `git log -- src action Dockerfile action.yml` names #93 (findings carried forward from
-  # a reviewer that missed the head are marked), #91 (agent-tier tool rounds capped),
-  # #88 (seedAndAuto does not pin a seed-only panel), #90 (await-review deprecated),
-  # #94 (diff-cap trim metric), #96 (code span and fence detection) and #95 (a merge from
-  # the base stays out of a continued turn's delta). #86 is the previous pin bump.
+  # What this bump moves: between the previous pin's build (025b55c) and 77a149d,
+  # `git log -- src action Dockerfile action.yml` names #92 (the `model` input and
+  # `--model` flag), #98 (diff paths read from marker lines, quoting decoded) and #89
+  # (a comment in GitHubEventGuard; the behaviour change is in the workflow). #101 is the
+  # previous pin bump.
   #
   # The digest is the INDEX digest (application/vnd.oci.image.index.v1+json), not either
   # per-platform manifest under it. That is what `docker buildx imagetools inspect
   # <tag>` reports as `Digest:`, and what the previous pin used.
-  image: 'docker://ghcr.io/charles8051/peanut-gallery@sha256:76e7c9249f0d3600f867b7ae977b5de38a0882b10a77c28ba218f8e5ec10b610'
+  image: 'docker://ghcr.io/charles8051/peanut-gallery@sha256:0fb773362d082faae2c85058cbd0f638f258d88d05ac75209c9c1bb9d5f3cb3d'
   env:
     GITHUB_TOKEN: ${{ inputs.github-token }}
     OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
