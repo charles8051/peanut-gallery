@@ -347,9 +347,12 @@ public static class ReviewRunner
                 }
                 else try
                 {
+                    // The shared fetch runs on the run's token, so one persona's timeout cannot cancel
+                    // it for the others; each persona still stops waiting at its own deadline.
                     var previous = await priorBaselines.GetOrAdd(
                         prior.LastReviewedSha!,
-                        sha => new Lazy<Task<Diff>>(() => req.PriorBaselineSource(sha, ct))).Value;
+                        sha => new Lazy<Task<Diff>>(() => req.PriorBaselineSource(sha, ct))).Value
+                        .WaitAsync(token);
                     prDelta = PullRequestScope.Restrict(rawDelta, req.Baseline, findingFiles, previous);
                 }
                 catch (Exception e) when (e is not OperationCanceledException)

@@ -93,6 +93,10 @@ SHA (failed fetch, no base ref, a parse with no files), or a stored SHA that is 
 
 **Residual:** the filter is file-level. A file both the PR and the base changed keeps the
 base's hunks in the delta. Removing those needs an interdiff of the two cumulative diffs.
+The two cumulative diffs are each compared against the base branch by name, so if the base
+moves between those two calls they can use different merge bases. That window is the time between
+two API calls in one run, and its worst case is reviewing a base file or missing one reverted file
+for one turn.
 
 ## Tests
 
