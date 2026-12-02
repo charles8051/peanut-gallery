@@ -59,8 +59,10 @@ resume it partway.
 The cache key is the hash of a sample namespace, model, sampling parameters, messages, tools and the
 run coordinates: case, cell, orchestrator trial and reviewer trial. The namespace defaults to the
 experiment id. Sharing samples across experiments is opt-in, so a replication never silently replays
-an earlier run. A resumed experiment re-issues nothing that
-succeeded. Re-scoring never calls a reviewer.
+an earlier run. A resumed experiment re-issues no call whose reply was cached. A call that finished
+at the provider but crashed before its reply was written is re-issued and paid twice. The loss is
+bounded by the calls in flight, and the providers offer no idempotency key to close it. Re-scoring
+never calls a reviewer or an orchestrator. It calls the matcher only for pairs with no cached verdict.
 
 The coordinates are in the key on purpose. Without the trial indexes, five "trials" of a cell would
 be one call returned five times. Without the orchestrator trial, two orchestrator trials that

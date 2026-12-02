@@ -83,7 +83,9 @@ A case with no defects is a **clean control**. Clean controls measure noise.
 A **corpus** is a versioned manifest of cases plus a snapshot of each case. The snapshot is a git
 bundle holding `baseSha` and `headSha` with their full trees, plus the extracted diff. Any arm can
 materialise a worktree from the bundle, including repo-tier personas and external tools that read
-unchanged files. Cases never need a live checkout or network access once snapshotted.
+unchanged files. A repository with submodules gets one more bundle per submodule, at the commit the
+gitlink pins. If a submodule commit cannot be fetched, `corpus add` rejects the case. Cases never
+need a live checkout or network access once snapshotted.
 
 ### Arm
 
@@ -148,7 +150,9 @@ Everything one run did, recorded as data:
 - each persona's findings before and after verification, with the verifier's verdicts
 - the synthesised findings
 
-Scoring and reporting read traces only. Re-scoring never re-calls a model.
+Scoring and reporting read traces only. Re-scoring never calls a reviewer or an orchestrator. It may
+call the semantic matcher for a finding-defect pair that has no cached verdict under the current
+scoring config hash (see [Scoring](#scoring)).
 
 ## Separating the orchestrator from the reviewers
 
@@ -250,7 +254,7 @@ An external arm implements one port: given a case snapshot, return findings with
 and body. The harness normalises them into the same `Finding` shape and scores them the same way.
 
 The CodeRabbit adapter uses the CodeRabbit CLI. It materialises a worktree at `headSha` from the case
-bundle, runs `coderabbit review --committed --base <baseSha>` with plain output, and parses the
+bundle, runs `coderabbit review --committed --base-commit <baseSha>` with plain output, and parses the
 result. Its limits are the per-hour review quota and local authentication.
 
 External arms cannot vary temperature or model, and may keep state
@@ -297,8 +301,11 @@ correct for it.
   samples, such as one that adds a factor to an earlier one, name the same `sampleSet` explicitly.
   The run coordinates are the case id, cell id, orchestrator-trial index and reviewer-trial index. Two orchestrator trials
   that happen to produce identical panels still get distinct reviewer samples. The coordinates are
-  derived from the expanded plan, so they are the same on resume. An interrupted experiment resumes
-  without paying twice, and a re-score is free.
+  derived from the expanded plan, so they are the same on resume. A reply is written to the cache
+  durably before the run continues. On resume, every call with a cached reply is skipped. A call
+  that completed at the provider but stopped before its reply was written is issued again and paid
+  for twice. That loss is bounded by the calls in flight, which the concurrency limit caps. Providers
+  here offer no idempotency key to reconcile it.
 - **Runner.** Takes the expanded plan, runs it with a per-provider concurrency limit, and appends one
   trace per run to an append-only ledger. It stops at the budget cap and reports what it did not run.
   It calls `ReviewRunner.RunAsync` with `Publish = null`, the same entry point `--preview` uses, so
@@ -326,7 +333,8 @@ peanut-gallery eval report        <run-id> --store <dir> > report.md
 
 - [ ] An experiment file plus a corpus fully determines the plan. Its hash is recorded before any call.
 - [ ] Re-running an interrupted experiment makes no call that already succeeded.
-- [ ] Re-scoring makes no reviewer call.
+- [ ] Re-scoring makes no reviewer or orchestrator call. Matcher calls happen only for pairs without
+      a cached verdict, and count against the budget.
 - [ ] A `private` case never reaches an arm that requires `public`. Enforced in core, tested.
 - [ ] `PromptSet.Default` reproduces today's requests byte for byte.
 - [ ] `crossed-stages` reuses each stored panel across every reviewer level.
