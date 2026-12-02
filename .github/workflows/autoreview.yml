@@ -20,20 +20,24 @@ permissions:
 
 # cancel-in-progress: false (issue #32) — serialize runs in the group instead of killing
 # the older one. Killing it recorded a CANCELLED conclusion that turned the check rollup
-# UNSTABLE even though the review posted fine. With false, a push-vs-comment collision
-# queues (A completes, then B runs) — both green, and the serialization keeps the
-# persona-comment writes single-writer. A genuinely stale run (head moved on) early-exits
-# green inside the action (Supersession), so it doesn't need cancelling either.
+# UNSTABLE even though the review posted fine. The serialization also keeps the
+# persona-comment writes single-writer.
 #
-# Only a comment the action will act on joins the PR's group (issue #22). GitHub keeps one
-# PENDING run per group and cancels the one it replaces, and workflow-level concurrency
-# applies before the job `if:` is read. So a bot comment (another review bot posts within
-# seconds of every push) used to queue here, cancel the push's pending review, then skip -
-# leaving the new head with no review and no `peanut-gallery` status. The predicate below
-# is the action's own comment gate (GitHubEventGuard: a User, OWNER/MEMBER/COLLABORATOR,
-# on a PR). Anything else gets a group of its own; the action refuses it and writes
-# nothing, so it needs no ordering. A comment that does join and replaces a pending push
-# is safe: it reviews the live head, because a moved head always gets a full review.
+# queue: max — the default queue (single) holds one PENDING run per group and a newer one
+# cancels it, so push, comment, push could drop the middle run. With max, pending runs
+# wait first in, first out (up to 100) and every event gets its run. GitHub rejects max
+# with cancel-in-progress: true. A queued run whose head has since moved on early-exits
+# green inside the action (Supersession), so a deep queue drains quickly.
+#
+# Only a comment the action will act on joins the PR's group (issue #22). Workflow-level
+# concurrency applies before the job `if:` is read. Under the single-slot queue a bot
+# comment (another review bot posts within seconds of every push) used to queue here,
+# cancel the push's pending review, then skip - leaving the new head with no review and
+# no `peanut-gallery` status. With queue: max it would no longer cancel, but it would
+# still wait behind real reviews for nothing. The predicate below is the action's own
+# comment gate (GitHubEventGuard: a User, OWNER/MEMBER/COLLABORATOR, on a PR). Anything
+# else gets a group of its own; the action refuses it and writes nothing, so it needs no
+# ordering.
 concurrency:
   group: >-
     ${{ (github.event_name != 'issue_comment' ||
@@ -43,6 +47,7 @@ concurrency:
     && format('peanut-gallery-review-{0}', github.event.pull_request.number || github.event.issue.number)
     || format('peanut-gallery-ignored-{0}', github.run_id) }}
   cancel-in-progress: false
+  queue: max
 
 jobs:
   review:
