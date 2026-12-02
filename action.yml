@@ -40,6 +40,14 @@ inputs:
       Blank lines and #comments are ignored. openrouter-api-key / fireworks-api-key still work.
     required: false
     default: ''
+  model:
+    description: |
+      One model for the whole panel, as provider:modelId (e.g. openrouter:openai/gpt-5.6-luna).
+      Overrides every model the loaded config names: each persona's, the orchestrator, the
+      persona model and the conversation model. The provider must be declared in the config.
+      Empty = use the config's models.
+    required: false
+    default: ''
   commit-status:
     description: |
       'true' posts a `peanut-gallery` commit status on the PR head: pending while the panel
@@ -87,27 +95,27 @@ runs:
   # own improvements. A deliberate trade, not a side effect to discover later.
   #
   # To rebuild from source instead, revert to 'Dockerfile'.
-  # Built from commit dea48a4, step 2 of the sequence above. Provenance, recorded on
+  # Built from commit 77a149d, step 2 of the sequence above. Provenance, recorded on
   # 2026-12-02:
-  #   `docker buildx imagetools inspect :main` -> Digest sha256:0a7dd1dc...,
+  #   `docker buildx imagetools inspect :main` -> Digest sha256:0fb77336...,
   #   MediaType application/vnd.oci.image.index.v1+json
-  #   package version 1684301534, created 2026-12-02T21:25:10Z
-  #   tags ["dea48a4d2fb54a1039d498cdade0c642c372add9", "main"]
+  #   package version 1684862321, created 2026-12-02T23:12:25Z
+  #   tags ["77a149d50d76c74dfe62bd7edb2daf7494c0dd72", "main"]
   # Both tags on one version is the check: it is simultaneously what :main resolves to
-  # and the build of dea48a4, with no second candidate. That commit is "fix(conversation):
-  # a failed reconcile leaves the comment unread for the next run (#83)", the tip of main,
-  # with Build Image success on the push.
+  # and the build of 77a149d, with no second candidate. That commit is "fix(workflow):
+  # only comments the action acts on join the review concurrency group (#89)", the tip
+  # of main, with Build Image success on the push.
   #
-  # What this bump moves: between the previous pin's build (b388ee2) and dea48a4,
-  # `git log -- src action Dockerfile action.yml` names #81 (`init` scaffolds the default
-  # panel; a saved config no longer carries a derived `mentionTokens`) and #83 (a failed
-  # or unreadable reconcile leaves the triggering comment unread, so the next run retries
-  # it). #79 in that range is the previous pin bump.
+  # What this bump moves: between the previous pin's build (025b55c) and 77a149d,
+  # `git log -- src action Dockerfile action.yml` names #92 (the `model` input and
+  # `--model` flag), #98 (diff paths read from marker lines, quoting decoded) and #89
+  # (a comment in GitHubEventGuard; the behaviour change is in the workflow). #101 is the
+  # previous pin bump.
   #
   # The digest is the INDEX digest (application/vnd.oci.image.index.v1+json), not either
   # per-platform manifest under it. That is what `docker buildx imagetools inspect
   # <tag>` reports as `Digest:`, and what the previous pin used.
-  image: 'docker://ghcr.io/charles8051/peanut-gallery@sha256:0a7dd1dca9fd35cc1b855f51a38faa567d9e95175042c4826d83d526b477524f'
+  image: 'docker://ghcr.io/charles8051/peanut-gallery@sha256:0fb773362d082faae2c85058cbd0f638f258d88d05ac75209c9c1bb9d5f3cb3d'
   env:
     GITHUB_TOKEN: ${{ inputs.github-token }}
     OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
@@ -116,4 +124,5 @@ runs:
     PG_PR_NUMBER: ${{ inputs.pr-number }}
     PG_PROVIDER_KEYS: ${{ inputs.provider-keys }}
     PG_CONFIG: ${{ inputs.config }}
+    PG_MODEL: ${{ inputs.model }}
     PG_COMMIT_STATUS: ${{ inputs.commit-status }}
