@@ -80,6 +80,18 @@ public class ReviewGateTests
 		Assert.Equal(CommitState.Error, After(Panel([Architect], [], ("architect", Previous))).State);
 	}
 
+	/// <summary>
+	/// Every reviewer failed on the first turn, so the published blob carries no session. Zero of
+	/// zero at head is not agreement; await-review exits 4 on this shape and the gate must not pass it.
+	/// </summary>
+	[Fact]
+	public void A_panel_whose_every_reviewer_failed_does_not_pass()
+	{
+		var lost = new PanelMember("architect", "Architect", "layering", "openrouter/m", false, "timed out");
+
+		Assert.Equal(CommitState.Error, After(Panel([lost], [])).State);
+	}
+
 	[Fact]
 	public void A_run_that_rendered_no_panel_does_not_pass()
 	{
