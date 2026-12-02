@@ -245,12 +245,12 @@ orchestrator call entirely rather than paying for a plan the fence must discard.
 is never truncated**: a cap bounds what an orchestrator may invent, and silently dropping a persona
 an operator configured would be a config edit nobody asked for.
 
-**Residual, unchanged by this:** `PanelCodec.Extract` clamps *any* pin to `MaxPersonas` on read,
-because a pin is text from a PR comment and bypasses the fence. An operator who configures more
-than `MaxPersonas` seed personas in `seed+auto` therefore still sees the pin shrink on re-read. That
-is a config the shell should reject up front rather than a clamp to relax — the read-side bound is a
-trust boundary and should not learn to tell a configured persona from a forged one. Tracked as
-[#149](https://github.com/charles8051/peanut-gallery/issues/149).
+**Oversized seed, rejected at config time (#26):** `PanelCodec.Extract` clamps *any* pin to
+`MaxPersonas` on read, because a pin is text from a PR comment and bypasses the fence. A `seed+auto`
+seed larger than `MaxPersonas` would therefore be pinned at full size and shrink on re-read.
+`ConfigValidation` reports that as a config problem, per repo (the seed is the personas assigned to
+that repo), rather than the clamp being relaxed — the read-side bound is a trust boundary and should
+not learn to tell a configured persona from a forged one.
 
 ## Seed lens overlap is fenced, not merged (#148)
 
