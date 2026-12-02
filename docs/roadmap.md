@@ -71,8 +71,10 @@ Peanut Gallery is a Docker container action (`action.yml` + `Dockerfile` at the 
 root): any repo adds `uses: charles8051/peanut-gallery@main` with a provider key and a
 config (or the bundled default panel). Runner-agnostic, versioned, stateful across
 pushes. This repo dogfoods it via `uses: ./`. The GHCR package is public, so any runner
-pulls the image with no credential; the action itself is not listed on the GitHub
-Marketplace. Next: a `--fail-on` gate exposed as an action output
+pulls the image with no credential. The action is named `Peanut Gallery PR Review`
+because Marketplace names cannot match an existing GitHub account, and `Peanut-Gallery` is
+an org. It is not yet listed on the GitHub Marketplace
+([#5](https://github.com/charles8051/peanut-gallery/issues/5)). Next: a `--fail-on` gate exposed as an action output
 ([#4](https://github.com/charles8051/peanut-gallery/issues/4)).
 
 ## Done — prebuilt GHCR image (sub-build-time cold starts)
