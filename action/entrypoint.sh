@@ -23,4 +23,12 @@ $PG_PROVIDER_KEYS
 PG_KEYS_EOF
 fi
 
-exec dotnet /app/peanut-gallery.dll review-pr --pr "${PG_PR_NUMBER:-}" --config "$config"
+# The `model` input, when set, overrides every model in the config (bundled or committed).
+# The CLI validates its shape; an unset input adds nothing.
+if [ -n "${PG_MODEL:-}" ]; then
+  set -- --model "$PG_MODEL"
+else
+  set --
+fi
+
+exec dotnet /app/peanut-gallery.dll review-pr --pr "${PG_PR_NUMBER:-}" --config "$config" "$@"

@@ -142,6 +142,7 @@ thread cost nothing.
 | `openrouter-api-key` / `fireworks-api-key` | convenience inputs for the two common providers |
 | `provider-keys` | any other provider — one `KEY=VALUE` per line, exported before the review runs |
 | `config` | repo-relative path to a config; omit for the default panel |
+| `model` | one model for the whole panel, as `provider:modelId` (e.g. `openrouter:openai/gpt-5.6-luna`); overrides every model in the config, bundled or committed. The provider must be one the config declares |
 | `pr-number` | defaults to the triggering PR |
 | `github-token` | defaults to the workflow token |
 | `commit-status` | `true` posts the `peanut-gallery` commit status; see [Opt-ins](#opt-ins) |

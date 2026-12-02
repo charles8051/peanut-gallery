@@ -40,6 +40,14 @@ inputs:
       Blank lines and #comments are ignored. openrouter-api-key / fireworks-api-key still work.
     required: false
     default: ''
+  model:
+    description: |
+      One model for the whole panel, as provider:modelId (e.g. openrouter:openai/gpt-5.6-luna).
+      Overrides every model the loaded config names: each persona's, the orchestrator, the
+      persona model and the conversation model. The provider must be declared in the config.
+      Empty = use the config's models.
+    required: false
+    default: ''
   commit-status:
     description: |
       'true' posts a `peanut-gallery` commit status on the PR head: pending while the panel
@@ -116,4 +124,5 @@ runs:
     PG_PR_NUMBER: ${{ inputs.pr-number }}
     PG_PROVIDER_KEYS: ${{ inputs.provider-keys }}
     PG_CONFIG: ${{ inputs.config }}
+    PG_MODEL: ${{ inputs.model }}
     PG_COMMIT_STATUS: ${{ inputs.commit-status }}

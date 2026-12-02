@@ -23,6 +23,7 @@ internal static class Help
 
 			Options:
 			  --config <path>       Config file (default: ./peanut.json)
+			  --model <prov:model>  Override every model in the config (flag > config)
 			  --repo <name>         Repo target name / persona panel (plan/review/review-pr)
 			  --diff <file|->       Unified diff file, or '-' for stdin (plan/review[-pr])
 			  --pr <number>         Pull request number (review-pr, await-review)

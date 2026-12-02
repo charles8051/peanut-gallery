@@ -47,6 +47,13 @@ self-hosted runner.
 3. `--diff <file>` + `--dry-run` runs the whole thing offline (no token, no posting)
    for local testing.
 
+4. `--model provider:modelId` (the action's `model` input) replaces every model the loaded
+   config names — each persona's, `orchestrator`, `personaModel` and `conversation.model` —
+   via the pure `ModelOverride.Apply`, so a repo can change the bundled panel's model
+   without committing a config. Slots the config leaves unset stay unset. A malformed value
+   or a provider the config does not declare is a CLI error naming the flag. Precedence is
+   flag > config.
+
 ## Invocation model
 
 Fresh process per PR; no shared state (the runner is ephemeral). The persona panel

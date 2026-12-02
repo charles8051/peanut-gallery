@@ -1169,6 +1169,29 @@ internal static class Commands
 
 		var config = ConfigIo.Load(path);
 
+		// Empty is "no override": a workflow that forwards an unset input passes `--model ""`.
+		var model = a.Get("model");
+		if (model == "true")
+		{
+			throw new CliError("--model needs a value: 'provider:modelId'");
+		}
+
+		if (!string.IsNullOrEmpty(model))
+		{
+			var parsed = ModelOverride.Parse(model)
+				?? throw new CliError($"--model must be 'provider:modelId' (e.g. openrouter:{KnownModels.DefaultModelId}), got '{model}'");
+
+			// Fail here, naming the flag: left to the run, an unknown provider surfaces as a provider
+			// lookup failure inside a review, far from the input that caused it.
+			if (config.FindProvider(parsed.Provider) is null)
+			{
+				var declared = string.Join(", ", config.Providers.Select(p => p.Name));
+				throw new CliError($"--model references unknown provider '{parsed.Provider}' (the config declares: {declared})");
+			}
+
+			config = ModelOverride.Apply(config, parsed);
+		}
+
 		// Say out loud which personas are sampling at a value nobody wrote down. The resolution is
 		// safe (Persona.SamplingTemperature()), but #127 was as much about silence as about the value:
 		// a config that omits the knob should not have to be read alongside the source to know what
