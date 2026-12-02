@@ -24,10 +24,12 @@ permissions:
 # persona-comment writes single-writer.
 #
 # queue: max — the default queue (single) holds one PENDING run per group and a newer one
-# cancels it, so push, comment, push could drop the middle run. With max, pending runs
-# wait first in, first out (up to 100) and every event gets its run. GitHub rejects max
-# with cancel-in-progress: true. A queued run whose head has since moved on early-exits
-# green inside the action (Supersession), so a deep queue drains quickly.
+# cancels it, so push, comment, push could drop the middle run. With max, up to 100 runs
+# wait and every event gets its run. GitHub processes them roughly in the order they
+# started waiting but does not guarantee it. Nothing here depends on order: each run
+# reads the live head, and one whose head has since moved on early-exits green inside
+# the action (Supersession), so a deep queue drains quickly. Past 100 pending GitHub
+# cancels the newcomer, not the oldest. GitHub rejects max with cancel-in-progress: true.
 #
 # Only a comment the action will act on joins the PR's group (issue #22). Workflow-level
 # concurrency applies before the job `if:` is read. Under the single-slot queue a bot
