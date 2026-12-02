@@ -43,6 +43,17 @@ public static class MetricsCodec
 				w.WriteEndObject();
 			}
 
+			// The object's presence is what says "recorded"; inside it a zero is omitted, so an
+			// untrimmed run costs only its sent-bytes key. Missing subkeys read back as 0.
+			if (m.Context.Trim is { } trim)
+			{
+				w.WriteStartObject("trim");
+				WriteIfNonZero(w, "d", trim.Dropped);
+				WriteIfNonZero(w, "c", trim.CutBytes);
+				WriteIfNonZero(w, "s", trim.SentBytes);
+				w.WriteEndObject();
+			}
+
 			w.WriteStartArray("p");
 			foreach (var p in m.Personas)
 			{
@@ -102,6 +113,9 @@ public static class MetricsCodec
 				Str(root, "repo"), Int(root, "pr"), Str(root, "sha"), Str(root, "ts"), Str(root, "panel"),
 				root.TryGetProperty("shape", out var s) && s.ValueKind == JsonValueKind.Object
 					? new DiffShape(Int(s, "f"), Int(s, "a"), Int(s, "r"), Int(s, "ta"))
+					: null,
+				root.TryGetProperty("trim", out var t) && t.ValueKind == JsonValueKind.Object
+					? new DiffTrim(Int(t, "d"), Int(t, "c"), Int(t, "s"))
 					: null);
 
 			var personas = new List<PersonaMetric>();
@@ -150,6 +164,14 @@ public static class MetricsCodec
 		}
 
 		return list;
+	}
+
+	private static void WriteIfNonZero(Utf8JsonWriter w, string name, int value)
+	{
+		if (value != 0)
+		{
+			w.WriteNumber(name, value);
+		}
 	}
 
 	private static string Str(JsonElement e, string name) =>

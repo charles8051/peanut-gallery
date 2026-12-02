@@ -90,8 +90,13 @@ public static class FailureClassifier
 /// could never fire on any PR that already had history - which is all of them. A measurement that
 /// reports "nothing ever trips" because it erased its own inputs is worse than no measurement, so
 /// callers handle the null.</para></param>
+/// <param name="Trim">What the diff filter and byte budget would take out of the PR's whole diff at
+/// this head - what a first-turn review is sent. Null means NOT RECORDED (an older line, or a run
+/// whose cumulative diff did not resolve), for the same reason <paramref name="Shape"/> keeps its
+/// null.</param>
 public sealed record RunContext(
-	string Repo, int Pr, string Sha, string TimestampUtc, string Panel, DiffShape? Shape = null);
+	string Repo, int Pr, string Sha, string TimestampUtc, string Panel, DiffShape? Shape = null,
+	DiffTrim? Trim = null);
 
 /// <summary>One persona's contribution to a run, as a flat record of countable facts.</summary>
 public sealed record PersonaMetric(

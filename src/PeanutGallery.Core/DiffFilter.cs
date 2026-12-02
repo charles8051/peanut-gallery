@@ -48,7 +48,11 @@ public sealed record DiffFilterPolicy(IReadOnlyList<string>? IgnoreGlobs, int? M
 }
 
 /// <summary>A file left out of the reviewed diff, with why.</summary>
-public sealed record OmittedFile(string Path, string Reason);
+public sealed record OmittedFile(string Path, string Reason)
+{
+	/// <summary>The reason for a file the byte budget cut, as opposed to one the filter dropped.</summary>
+	public const string SizeBudget = "size budget";
+}
 
 /// <summary>The trimmed diff plus the files it left out (so the prompt can disclose them).</summary>
 public sealed record FilteredDiff(Diff Diff, IReadOnlyList<OmittedFile> Omitted);
@@ -106,7 +110,7 @@ public static class DiffFilter
 				}
 				else
 				{
-					omitted.Add(new OmittedFile(f.Path, "size budget"));
+					omitted.Add(new OmittedFile(f.Path, OmittedFile.SizeBudget));
 				}
 			}
 
@@ -117,5 +121,28 @@ public static class DiffFilter
 		return new FilteredDiff(new Diff(rebuilt, kept), omitted);
 	}
 
-	private static int Bytes(DiffFile f) => Encoding.UTF8.GetByteCount(f.Segment);
+	internal static int Bytes(DiffFile f) => Encoding.UTF8.GetByteCount(f.Segment);
+}
+
+/// <summary>
+/// What <see cref="DiffFilter"/> took out of one diff, as the three numbers the metrics ledger keeps
+/// (#35): files the relevance filter dropped (binary, rename-only, ignore-glob), bytes the byte
+/// budget cut, and bytes left to send. Recorded so whether the cap needs chunking behind it is a
+/// question the ledger can answer, rather than one argued from a single large PR.
+/// </summary>
+public sealed record DiffTrim(int Dropped, int CutBytes, int SentBytes)
+{
+	/// <summary>True when the byte budget cut anything, which is the case chunking would serve.
+	/// Filter drops alone do not count: those files are low-signal by design.</summary>
+	public bool HitBudget => CutBytes > 0;
+
+	public static DiffTrim Of(Diff diff, DiffFilterPolicy policy)
+	{
+		var filtered = DiffFilter.Apply(diff, policy);
+		var cut = filtered.Omitted.Where(o => o.Reason == OmittedFile.SizeBudget).Select(o => o.Path).ToHashSet();
+		return new DiffTrim(
+			filtered.Omitted.Count(o => o.Reason != OmittedFile.SizeBudget),
+			diff.Files.Where(f => cut.Contains(f.Path)).Sum(DiffFilter.Bytes),
+			Encoding.UTF8.GetByteCount(filtered.Diff.Raw));
+	}
 }

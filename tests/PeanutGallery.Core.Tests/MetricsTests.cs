@@ -189,6 +189,31 @@ public class MetricsCodecTests
 		var parsed = MetricsCodec.ReadLines([good, "garbage", "", good]);
 		Assert.Equal(2, parsed.Count); // two good, two dropped
 	}
+
+	[Fact]
+	public void Diff_trim_round_trips()
+	{
+		var m = Sample() with { Context = Sample().Context with { Trim = new DiffTrim(3, 40_000, 120_000) } };
+		Assert.Equal(new DiffTrim(3, 40_000, 120_000), MetricsCodec.ReadLine(MetricsCodec.WriteLine(m))!.Context.Trim);
+	}
+
+	[Fact]
+	public void An_untrimmed_run_writes_only_its_sent_bytes_and_still_reads_as_recorded()
+	{
+		var m = Sample() with { Context = Sample().Context with { Trim = new DiffTrim(0, 0, 5_000) } };
+		var line = MetricsCodec.WriteLine(m);
+
+		Assert.Contains("\"trim\":{\"s\":5000}", line);
+		Assert.Equal(new DiffTrim(0, 0, 5_000), MetricsCodec.ReadLine(line)!.Context.Trim);
+	}
+
+	[Fact]
+	public void A_line_from_before_the_trim_field_reads_as_not_recorded_rather_than_untrimmed()
+	{
+		var old = MetricsCodec.ReadLine(PreVerdictLine)!;
+		Assert.Null(old.Context.Trim);
+		Assert.DoesNotContain("trim", MetricsCodec.WriteLine(old));
+	}
 }
 
 public class MetricsLedgerTests
@@ -626,5 +651,41 @@ public class MetricsReportTests
 		Assert.Equal(0, MetricsReport.Percentile([], 0.5));
 		var text = MetricsReport.Render(MetricsReport.From([]));
 		Assert.Contains("0 run(s)", text);
+	}
+
+	private static RunMetrics Trimmed(int pr, DiffTrim? trim) =>
+		new(new RunContext("acme/api", pr, "s", "t", "fixed", Trim: trim), []);
+
+	[Fact]
+	public void The_diff_cap_folds_only_runs_that_recorded_a_trim()
+	{
+		var report = MetricsReport.From(
+		[
+			Trimmed(1, new DiffTrim(0, 0, 10_000)),
+			Trimmed(2, new DiffTrim(2, 0, 10_000)),
+			Trimmed(3, new DiffTrim(0, 20_000, 131_000)),
+			Trimmed(3, new DiffTrim(0, 50_000, 131_000)), // same PR, pushed again
+			Trimmed(4, null),                              // predates the field
+		]);
+
+		var cap = Assert.IsType<MetricsReport.DiffCap>(report.Cap);
+		Assert.Equal(4, cap.Recorded);   // the null run is not counted as an untrimmed one
+		Assert.Equal(2, cap.Cut);
+		Assert.Equal(0.5, cap.CutRate);
+		Assert.Equal(1, cap.CutPrs);
+		Assert.Equal(1, cap.Dropped);
+		Assert.Equal(50_000, cap.P95CutBytes);
+
+		var text = MetricsReport.Render(report);
+		Assert.Contains("Diff cap: budget cut 2 of 4 recorded run(s) (50%, 1 PR(s)), p95 cut 48.8 KB", text);
+		Assert.Contains("1 run(s) predate the field", text);
+	}
+
+	[Fact]
+	public void A_window_with_no_recorded_trim_has_no_diff_cap()
+	{
+		var report = MetricsReport.From([Trimmed(1, null)]);
+		Assert.Null(report.Cap);
+		Assert.DoesNotContain("Diff cap", MetricsReport.Render(report));
 	}
 }

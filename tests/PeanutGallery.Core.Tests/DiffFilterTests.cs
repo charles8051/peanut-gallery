@@ -62,6 +62,30 @@ public class DiffFilterTests
 	}
 
 	[Fact]
+	public void Trim_separates_filter_drops_from_budget_cuts_and_counts_the_bytes()
+	{
+		var big = "diff --git a/big.cs b/big.cs\n@@ -0,0 +1 @@\n+" + new string('y', 400) + "\n";
+		var small = "diff --git a/small.cs b/small.cs\n@@ -0,0 +1 @@\n+x\n";
+		var raw = small + big + "diff --git a/logo.png b/logo.png\nBinary files a/logo.png and b/logo.png differ\n";
+
+		var trim = DiffTrim.Of(Diff.Parse(raw), new DiffFilterPolicy([], MaxBytes: 100));
+
+		Assert.Equal(1, trim.Dropped);                                  // the binary, not the cut file
+		Assert.Equal(System.Text.Encoding.UTF8.GetByteCount(big.TrimEnd('\n')), trim.CutBytes);
+		Assert.Equal(System.Text.Encoding.UTF8.GetByteCount(small.TrimEnd('\n')), trim.SentBytes);
+		Assert.True(trim.HitBudget);
+	}
+
+	[Fact]
+	public void Trim_of_a_diff_under_budget_cuts_nothing()
+	{
+		var trim = DiffTrim.Of(Diff.Parse("diff --git a/a.cs b/a.cs\n@@ -1 +1 @@\n-1\n+2\n"), DiffFilterPolicy.Default);
+		Assert.Equal(0, trim.CutBytes);
+		Assert.False(trim.HitBudget);
+		Assert.True(trim.SentBytes > 0);
+	}
+
+	[Fact]
 	public void Under_budget_with_no_low_signal_files_keeps_everything()
 	{
 		var raw = "diff --git a/a.cs b/a.cs\n@@ -1 +1 @@\n-1\n+2\n";
