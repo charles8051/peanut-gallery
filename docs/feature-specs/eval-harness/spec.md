@@ -257,6 +257,11 @@ A ladder, each verdict cached by content hash:
 
    An `ambiguous` finding is resolved with `matches-defect` or `noise`.
 
+   `duplicate-of` is a queue action, not a stored label. The label cache stores the target's
+   resolved label (`matches-defect`, `true-novel` or `noise`) for the duplicate, so a later run
+   scores it correctly even when the target finding is absent. Within any one run, findings that
+   resolve to the same defect or the same novel issue count once.
+
 Before any matcher result counts, a human-labelled calibration set is run through it. The report
 states matcher agreement (Cohen's kappa) beside every result that depends on it. A matcher below the
 configured agreement threshold fails the score step.
