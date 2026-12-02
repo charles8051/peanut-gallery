@@ -10,9 +10,8 @@ namespace PeanutGallery.Engine;
 /// Builds an <see cref="IChatClient"/> for a provider/model. OpenRouter and Fireworks
 /// both speak the OpenAI <c>/chat/completions</c> shape, so this is one OpenAI client
 /// re-pointed at the provider's base URL via <see cref="OpenAIClientOptions.Endpoint"/>.
-/// Function invocation is layered on so <see cref="ReviewTier.Agent"/> personas can run
-/// the read-only repo tools in a loop - the capability that removes the need for any
-/// external agent harness.
+/// The tool loop for <see cref="ReviewTier.Agent"/> personas is layered on by
+/// <see cref="ChatClientReviewer"/>, not here, so it wraps an injected test client too.
 /// </summary>
 internal static class ProviderClientFactory
 {
@@ -25,10 +24,6 @@ internal static class ProviderClientFactory
 			// review budget; the TimeBox in ChatClientReviewer is the outer hard ceiling.
 			new OpenAIClientOptions { Endpoint = new Uri(provider.BaseUrl), NetworkTimeout = networkTimeout });
 
-		return openAi.GetChatClient(modelId)
-			.AsIChatClient()
-			.AsBuilder()
-			.UseFunctionInvocation() // no-op unless ChatOptions.Tools are supplied (agent tier)
-			.Build();
+		return openAi.GetChatClient(modelId).AsIChatClient();
 	}
 }
