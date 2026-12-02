@@ -46,12 +46,13 @@ Each phase ships on its own and gates the next.
 - [ ] The persona's `systemPrompt` carries the record rules from [[decision-record-review-adr/D4]], including the
       request to move an author's answer into the record ([[decision-record-review-adr/D8]]).
 - [ ] `.github/workflows/record-review.yml` runs it on `pull_request` with `paths:` matching `docs/adr/**`,
-      `docs/feature-specs/**/adr.md` and `docs/service-specs/**/adr.md`. It uses its own concurrency group,
-      `peanut-gallery-records-<pr>`, and does not set `commit-status`.
-- [ ] It carries the same fork gate and bot guard as `autoreview.yml`. It does not run on `issue_comment` in this
-      phase.
-- [ ] The record persona's input tokens and wall time per run are read from the run-metrics ledger, or from the
-      job log's `PG_METRICS` line where a ledger race lost the entry ([[decision-record-review-adr/D2]]).
+      `docs/feature-specs/**/adr.md` and `docs/service-specs/**/adr.md`. It shares the concurrency group
+      `peanut-gallery-review-<pr>` with `autoreview.yml`, and does not set `commit-status`.
+- [ ] Both workflows set `queue: max` and `cancel-in-progress: false` on that group, so neither run cancels the other
+      ([[decision-record-review-adr/D2]]).
+- [ ] It carries the same fork gate and bot guard as `autoreview.yml`. It does not run on `issue_comment`; an author's
+      answer is read on the next push that changes a record ([[decision-record-review-adr/D8]]).
+- [ ] The run-metrics ledger records the record persona's input tokens and wall time per run.
 
 ### Phase 2: Planted-defect evaluation
 
@@ -113,7 +114,8 @@ Built only if phase 2 shows the phase 1 reviewer finds planted defects that the 
 - Fork pull requests ([[decision-record-review-adr/D1]]).
 - Suggested changes and drafting record text ([[decision-record-review-adr/D8]]).
 - Decision-id keys for findings ([[decision-record-review-adr/D7]]).
-- Review on `issue_comment` for the record workflow in phase 1. Conversation stays on the main panel's comments.
+- Review on `issue_comment` for the record workflow. It has no path filter, so it needs a guard that skips pull
+  requests with no record change before it can be added ([[decision-record-review-adr/D8]]).
 
 ## Open questions
 

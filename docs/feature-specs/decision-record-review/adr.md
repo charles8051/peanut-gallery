@@ -64,13 +64,17 @@ The two workflows share a pull request, so the record config:
 - uses `comment: perPersona`, with persona ids distinct from the main config's, so comment markers and sessions do not
   collide;
 - does not post a commit status, which would overwrite the main review's required check;
-- uses its own concurrency group, not the main workflow's.
+- shares the main workflow's concurrency group, and both workflows set `queue: max` with `cancel-in-progress: false`.
 
-A shared group was considered, to serialize the two writers of the per-pull-request metrics ledger. GitHub keeps one
-running and one pending run per group, and a newer pending run replaces the older one even with `cancel-in-progress`
-false. A shared group would let a code push cancel a queued record review, which loses a review to protect a metrics
-line. With separate groups, two runs that finish together can race on the ledger's read-modify-write and lose one
-run's metrics line. The review itself is unaffected, and each run still prints its `PG_METRICS` line in the job log.
+Both workflows write the per-pull-request metrics ledger by read-modify-write, so their runs must not overlap. A
+shared group serializes them. With GitHub's default `queue: single`, a group holds one pending run and a newer one
+cancels it, so a code push could cancel a queued record review, or a record run could cancel the main run that posts
+the required `peanut-gallery` status. `queue: max` keeps up to 100 pending runs, first in first out. A run whose head
+has moved on still exits early through supersession, so queuing costs little. GitHub rejects `queue: max` together with
+`cancel-in-progress: true`.
+
+Separate groups were considered. They keep every run, but two runs that finish together can lose one run's ledger
+entry.
 
 A single config with path-filtered assignments is the alternative. It needs a new config field and a routing fold, and
 nothing yet shows that record review is worth that. It can replace this decision if record review proves out and two
@@ -155,6 +159,12 @@ id to the key is worth revisiting if measured duplicates on record pull requests
 When an author answers a finding in the thread, the reviewer asks for the answer to be added to the record's
 alternatives or consequences, so it outlives the pull request. The finding is withdrawn or kept by the existing
 conversation rules.
+
+The record workflow runs only on pushes that change a record, so it reads the author's answer on the next such push,
+when the answer is addressed to the panel. That is usually the push that moves the answer into the record. A comment
+trigger is deferred: `issue_comment` has no path filter, so the record workflow would wake on every pull request's
+comments and start a first review of code-only changes. A record panel in `perPersona` mode also gets no remove-only
+reconciler; a comment turn falls back to the full panel, which for a one-persona panel costs the same single turn.
 
 The reviewer does not hold a finding open until the record changes. That would override the author's power to
 withdraw a finding by explanation ([[conversational-reviewer]]). It does not draft record text either. The
