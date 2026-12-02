@@ -67,8 +67,14 @@ The two workflows share a pull request, so the record config:
 - uses its own concurrency group with GitHub's default `queue: single` and `cancel-in-progress: false`.
 
 With `queue: single`, a group holds one running and one pending run, and a newer pending run cancels the older one. The
-record workflow runs only on pushes, so the run that is cancelled is always for an older head, which supersession
+record workflow runs only on pushes, so the run that is cancelled is usually for an older head, which supersession
 would skip anyway. `queue: max`, which keeps every pending run, would queue obsolete reviews ahead of the current one.
+
+GitHub orders runs by when they reach the group and does not guarantee that order follows the pushes. If an older
+push's run arrives last, it cancels the newer pending run, then exits through supersession, and the current head gets
+no record review until the next push. The record workflow posts no status, so the cost is a missing review comment on
+that head, visible because the comment names the head it reviewed. Phase 1's test pull request counts how often it
+happens; if it is not rare, the workflow moves to `queue: max`.
 
 A group shared with the main workflow was considered, to serialize the two writers of the per-pull-request metrics
 ledger. It would make the main review, and the required `peanut-gallery` status, wait behind a record review. An
