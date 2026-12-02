@@ -290,6 +290,10 @@ public class ConversationModeTests
 	[InlineData("I'm afraid I can't do that")]
 	[InlineData("[\"by design\"]")]
 	[InlineData("{\"withdrawn\": [")]
+	[InlineData("{}")]
+	[InlineData("{\"withdrawn\":\"oops\"}")]
+	[InlineData("{\"withdrawn\":[],\"resolved\":\"oops\"}")]
+	[InlineData("{\"summary\":\"looks fine\",\"findings\":[]}")]
 	public void TryParse_answers_null_for_a_reply_it_cannot_read(string? reply)
 	{
 		Assert.Null(ReconcileParser.TryParse(reply));
@@ -304,5 +308,15 @@ public class ConversationModeTests
 
 		Assert.NotNull(v);
 		Assert.True(v!.IsEmpty);
+	}
+
+	[Fact]
+	public void TryParse_accepts_a_verdict_that_names_only_one_array()
+	{
+		var v = ReconcileParser.TryParse("""{"withdrawn":["by design"]}""");
+
+		Assert.NotNull(v);
+		Assert.Equal(["by design"], v!.Withdrawn);
+		Assert.Empty(v.Resolved);
 	}
 }

@@ -223,6 +223,17 @@ public static class ReconcileParser
 				return null;
 			}
 
+			// An object is an answer only if it carries the verdict schema: at least one verdict
+			// array, and no verdict key holding anything else. `{}` or `{"withdrawn":"oops"}` read
+			// as "nothing comes off" would mark the comments answered by a reply that never
+			// addressed them (#82).
+			var withdrawn = VerdictArray(doc.RootElement, "withdrawn");
+			var resolved = VerdictArray(doc.RootElement, "resolved");
+			if (withdrawn is false || resolved is false || (withdrawn is null && resolved is null))
+			{
+				return null;
+			}
+
 			return new ReconcileVerdicts(
 				ReadTitles(doc.RootElement, "withdrawn"),
 				ReadTitles(doc.RootElement, "resolved"));
@@ -232,6 +243,11 @@ public static class ReconcileParser
 			return null;
 		}
 	}
+
+	/// <summary>True when <paramref name="name"/> is an array, false when it is present as anything
+	/// else, null when it is absent.</summary>
+	private static bool? VerdictArray(JsonElement root, string name) =>
+		root.TryGetProperty(name, out var value) ? value.ValueKind == JsonValueKind.Array : null;
 
 	private static IReadOnlyList<string> ReadTitles(JsonElement root, string name)
 	{
