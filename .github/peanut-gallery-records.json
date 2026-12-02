@@ -11,7 +11,7 @@
       "id": "record-reviewer",
       "name": "The Record Reviewer",
       "lens": "decision-record",
-      "tier": "agent",
+      "tier": "diff",
       "model": {
         "provider": "openrouter",
         "modelId": "~openai/gpt-luna-latest"
