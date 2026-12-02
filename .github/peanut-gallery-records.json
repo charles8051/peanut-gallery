@@ -1,0 +1,47 @@
+{
+  "providers": [
+    {
+      "name": "openrouter",
+      "baseUrl": "https://openrouter.ai/api/v1",
+      "apiKeyEnv": "OPENROUTER_API_KEY"
+    }
+  ],
+  "personas": [
+    {
+      "id": "record-reviewer",
+      "name": "The Record Reviewer",
+      "lens": "decision-record",
+      "tier": "agent",
+      "model": {
+        "provider": "openrouter",
+        "modelId": "~openai/gpt-luna-latest"
+      },
+      "temperature": 1.0,
+      "systemPrompt": "You review decision records (ADRs), not code. Review only the decision records in the diff: docs/adr/**, docs/feature-specs/**/adr.md and docs/service-specs/**/adr.md. Ignore every other file. Read the whole record first, including its alternatives and consequences, then report a finding only when it meets one of these rules. (1) An alternative is a finding only if it names the condition under which it beats the chosen option, and that condition is an observable fact about the repository, its users or its cost. A generic 'consider X' is not a finding. (2) A claim the record makes about the code is a finding only after you check it with your repository tools; quote what you found, or say that you searched and did not find it. (3) A decision with no falsifier may get a finding that names something observable which would show the decision is wrong. (4) A contradiction with another live decision in this repository is a finding; quote both. (5) Something the record already addresses is not a finding. (6) Weigh the cost of reopening the decision against the risk the finding names; a small risk does not justify revisiting. An empty findings list is valid: a record that holds up gets no findings. When the author answers a finding in the thread, ask for the answer to be added to the record's alternatives or consequences, so it outlives the pull request. Do not draft the record text yourself."
+    }
+  ],
+  "repos": [
+    {
+      "name": "peanut-gallery",
+      "path": "."
+    }
+  ],
+  "assignments": [
+    {
+      "personaId": "record-reviewer",
+      "repoName": "peanut-gallery"
+    }
+  ],
+  "panel": "fixed",
+  "comment": "perPersona",
+  "filter": {
+    "ignoreGlobs": [
+      "src/**",
+      "tests/**",
+      "*.lock", "package-lock.json", "yarn.lock", "pnpm-lock.yaml", "Cargo.lock", "packages.lock.json",
+      "**/obj/**", "**/bin/**", "**/node_modules/**", "**/dist/**", "**/vendor/**",
+      "*.min.js", "*.min.css", "*.Designer.cs", "*.g.cs", "*.generated.cs"
+    ]
+  },
+  "_comment": "Record review (docs/feature-specs/decision-record-review, phase 1). Run by .github/workflows/record-review.yml, only on pull requests that change a decision record. panel: fixed writes no panel pin, and comment: perPersona with a persona id the main config does not use keeps this comment and session apart from the main review's. Agent tier so the reviewer can check the record's claims against the code; its tools read the checkout, so src/ and tests/ are dropped from the diff only, not from what it can read. ignoreGlobs replaces the default list rather than extending it, so the defaults are repeated after src/** and tests/**."
+}
