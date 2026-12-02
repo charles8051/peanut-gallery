@@ -245,9 +245,17 @@ A ladder, each verdict cached by content hash:
    matched to both a defect and a known-false entry is `ambiguous`. It goes to the human queue, and
    the human's verdict decides whether it counts toward recall or noise. Until then it counts toward
    neither, and the report shows the number of open ambiguous findings beside recall.
-3. **Human adjudication.** Findings that match neither go to a queue. A human marks each as
-   `true-novel`, `noise`, or `duplicate-of`. A `true-novel` label becomes an `adjudicated` defect in
-   the next corpus version.
+3. **Human adjudication.** Findings that match neither, and `ambiguous` findings, go to a queue. A
+   human gives each one label:
+
+   | Label | Meaning | Counts toward |
+   |---|---|---|
+   | `matches-defect <id>` | Describes a known defect of this case | Recall, as a match for that defect |
+   | `true-novel` | A real problem no known defect covers. Becomes an `adjudicated` defect in the next corpus version. | Precision and novel true positives |
+   | `noise` | Wrong, unverifiable or out of scope | Noise |
+   | `duplicate-of <finding>` | Restates another finding from the same run | Whatever that finding counts toward, once |
+
+   An `ambiguous` finding is resolved with `matches-defect` or `noise`.
 
 Before any matcher result counts, a human-labelled calibration set is run through it. The report
 states matcher agreement (Cohen's kappa) beside every result that depends on it. A matcher below the
