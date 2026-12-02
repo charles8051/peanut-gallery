@@ -87,15 +87,34 @@ public class DiffPathTests
 	{
 		const string raw =
 			"diff --git \"a/t\\303\\251st \\\"q\\\".cs\" \"b/t\\303\\251st \\\"q\\\".cs\"\n"
-			+ "--- \"a/t\\303\\251st \\\"q\\\".cs\"\n"
-			+ "+++ \"b/t\\303\\251st \\\"q\\\".cs\"\n"
+			+ "--- \"a/t\\303\\251st \\\"q\\\".cs\"\t\n"
+			+ "+++ \"b/t\\303\\251st \\\"q\\\".cs\"\t\n"
 			+ "@@ -1 +1 @@\n"
 			+ "-a\n"
 			+ "+b\n";
 
 		var file = Assert.Single(Diff.Parse(raw).Files);
 
+		// The trailing tab is git's: it follows a marker whose path holds a space, quoted or not.
 		Assert.Equal("tést \"q\".cs", file.Path);
+	}
+
+	[Fact]
+	public void A_quoted_path_keeps_a_literal_emoji_whole()
+	{
+		// With core.quotePath off, git leaves non-ASCII literal and still quotes the path for its
+		// escaped quotes. The emoji is a surrogate pair and must not be split while decoding.
+		const string raw =
+			"diff --git \"a/docs/\U0001F600\\\"q\\\".cs\" \"b/docs/\U0001F600\\\"q\\\".cs\"\n"
+			+ "--- \"a/docs/\U0001F600\\\"q\\\".cs\"\n"
+			+ "+++ \"b/docs/\U0001F600\\\"q\\\".cs\"\n"
+			+ "@@ -1 +1 @@\n"
+			+ "-a\n"
+			+ "+b\n";
+
+		var file = Assert.Single(Diff.Parse(raw).Files);
+
+		Assert.Equal("docs/\U0001F600\"q\".cs", file.Path);
 	}
 
 	[Fact]

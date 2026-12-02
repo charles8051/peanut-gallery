@@ -231,11 +231,12 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 	}
 
 	// The path on a "--- " or "+++ " line, without its "a/" or "b/" prefix; null for /dev/null.
-	// Git appends a tab to a marker whose path holds a space, and quotes a path with unusual
-	// characters, so both are undone here.
+	// Git appends a tab to a marker whose path holds a space, quoted or not, and quotes a path with
+	// unusual characters, so both are undone here. A tab inside a path is always escaped in the
+	// quoted form, so a raw trailing tab is the delimiter.
 	private static string? MarkerPath(string value, string prefix)
 	{
-		var raw = value.EndsWith('\t') && !value.StartsWith('"') ? value[..^1] : value;
+		var raw = value.EndsWith('\t') ? value[..^1] : value;
 		var path = Unquote(raw);
 		if (path == "/dev/null")
 		{
@@ -273,14 +274,18 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 		}
 
 		var bytes = new List<byte>(value.Length);
+		var runStart = 1;
 		for (var i = 1; i < value.Length - 1; i++)
 		{
-			var c = value[i];
-			if (c != '\\')
+			if (value[i] != '\\')
 			{
-				bytes.AddRange(System.Text.Encoding.UTF8.GetBytes(c.ToString()));
 				continue;
 			}
+
+			// Encode an unescaped run whole, so a surrogate pair (an emoji, with quotePath off)
+			// stays one character rather than two replacement bytes.
+			bytes.AddRange(System.Text.Encoding.UTF8.GetBytes(value[runStart..i]));
+			runStart = i + 2;
 
 			if (++i >= value.Length - 1)
 			{
@@ -293,6 +298,7 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 			{
 				bytes.Add((byte)(((e - '0') << 6) | ((value[i + 1] - '0') << 3) | (value[i + 2] - '0')));
 				i += 2;
+				runStart = i + 1;
 				continue;
 			}
 
@@ -309,6 +315,7 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 			});
 		}
 
+		bytes.AddRange(System.Text.Encoding.UTF8.GetBytes(value[runStart..^1]));
 		return System.Text.Encoding.UTF8.GetString(bytes.ToArray());
 	}
 }
