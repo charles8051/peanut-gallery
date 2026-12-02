@@ -517,6 +517,18 @@ public class PanelPinningTests
 	}
 
 	[Fact]
+	public void The_unpinned_fallback_collapses_a_persona_assigned_twice()
+	{
+		// The runner keys sessions by persona id, so a repeated id would throw before any review.
+		var configured = new[] { P("bug-hunter"), P("bug-hunter") };
+
+		var planned = PanelResolution.Settle(configured, configured, []);
+
+		Assert.False(planned.Pin);
+		Assert.Equal(["bug-hunter"], planned.Panel.Select(p => p.Id));
+	}
+
+	[Fact]
 	public void Generated_personas_the_cap_drops_do_not_count_as_a_plan()
 	{
 		// The seed already fills the cap, so the merge is the seed alone: still not a plan.

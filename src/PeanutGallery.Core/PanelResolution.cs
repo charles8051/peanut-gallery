@@ -86,10 +86,12 @@ public static class PanelResolution
 		}
 
 		// Merge keeps every distinct seed id, so anything beyond them is a generated persona that
-		// survived the cap. A seed that already fills the cap therefore never pins either.
+		// survived the cap. A seed that already fills the cap therefore never pins either. The
+		// fallback still goes through Merge: a persona assigned twice must not reach the runner
+		// twice, which keys its sessions by id.
 		return merged.Count > seedIds.Count
 			? new PlannedPanel(merged, Pin: true)
-			: new PlannedPanel(configured, Pin: false);
+			: new PlannedPanel(Merge(configured, [], cap), Pin: false);
 	}
 
 	/// <summary>
