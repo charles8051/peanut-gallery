@@ -18,6 +18,31 @@ public sealed record DiffFile(
 	bool IsRenameOnly = false)
 {
 	/// <summary>
+	/// The path this file had before a rename, or null when it was not renamed. Read from git's
+	/// <c>rename from</c> extended header rather than the <c>diff --git a/... b/...</c> line,
+	/// which cannot be split reliably once a path contains a space.
+	/// </summary>
+	public string? RenamedFrom()
+	{
+		foreach (var line in Segment.Split('\n'))
+		{
+			// Extended headers sit between "diff --git" and the first file marker or hunk; a
+			// content line that happens to read "rename from" is prefixed and cannot match here.
+			if (line.StartsWith("--- ", StringComparison.Ordinal) || line.StartsWith("@@", StringComparison.Ordinal))
+			{
+				break;
+			}
+
+			if (line.StartsWith("rename from ", StringComparison.Ordinal))
+			{
+				return line["rename from ".Length..].TrimEnd('\r');
+			}
+		}
+
+		return null;
+	}
+
+	/// <summary>
 	/// The line spans this file's hunks touch on the NEW side, 1-based and inclusive, in the order
 	/// the hunks appear. Parsed out of the <c>@@ -a,b +c,d @@</c> headers already inside
 	/// <see cref="Segment"/>, so it costs no extra state: the segment is carried for filtering anyway.
