@@ -106,6 +106,9 @@ appears and the merge stays blocked.
   push or comment.
 - A job killed by its `timeout-minutes` leaves the status `pending`. Re-running the job
   settles it.
+- A comment run on an unchanged head leaves the earlier verdict standing until it posts
+  `pending`, and for good if it throws before that post, so branch protection does not
+  wait for a same-commit re-review.
 - Fork PRs get no status: their token cannot write one, and they are not reviewed. With the
   context required, a fork PR merges only by admin bypass.
 - The gate does not stop authors with push access. On `pull_request`, a same-repo PR runs
