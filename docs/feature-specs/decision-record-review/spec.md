@@ -47,7 +47,7 @@ Each phase ships on its own and gates the next.
       request to move an author's answer into the record ([[decision-record-review-adr/D8]]).
 - [ ] `.github/workflows/record-review.yml` runs it on `pull_request` with `paths:` matching `docs/adr/**`,
       `docs/feature-specs/**/adr.md` and `docs/service-specs/**/adr.md`. It uses its own concurrency
-      group, `peanut-gallery-records-<pr>`, with `queue: max` and `cancel-in-progress: false`, and does not set
+      group, `peanut-gallery-records-<pr>`, with the default `queue: single` and `cancel-in-progress: false`, and does not set
       `commit-status` ([[decision-record-review-adr/D2]]).
 - [ ] It carries the same fork gate and bot guard as `autoreview.yml`. It does not run on `issue_comment`. It runs on
       every push while the pull request's diff changes a record, and reads an author's answer on the next push

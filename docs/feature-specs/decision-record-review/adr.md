@@ -64,11 +64,11 @@ The two workflows share a pull request, so the record config:
 - uses `comment: perPersona`, with persona ids distinct from the main config's, so comment markers and sessions do not
   collide;
 - does not post a commit status, which would overwrite the main review's required check;
-- uses its own concurrency group with `queue: max` and `cancel-in-progress: false`.
+- uses its own concurrency group with GitHub's default `queue: single` and `cancel-in-progress: false`.
 
-With GitHub's default `queue: single`, a group holds one pending run and a newer one cancels it. `queue: max` keeps up
-to 100 pending runs, first in first out, so no record review is cancelled by a later push. GitHub rejects it together
-with `cancel-in-progress: true`.
+With `queue: single`, a group holds one running and one pending run, and a newer pending run cancels the older one. The
+record workflow runs only on pushes, so the run that is cancelled is always for an older head, which supersession
+would skip anyway. `queue: max`, which keeps every pending run, would queue obsolete reviews ahead of the current one.
 
 A group shared with the main workflow was considered, to serialize the two writers of the per-pull-request metrics
 ledger. It would make the main review, and the required `peanut-gallery` status, wait behind a record review. An
