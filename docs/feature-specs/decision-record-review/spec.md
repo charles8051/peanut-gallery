@@ -92,7 +92,9 @@ Built only if phase 2 shows the phase 1 reviewer finds planted defects that the 
 
 ## Non-functional requirements
 
-- **Cost.** The median input tokens of a record review are reported in the metrics ledger. If they exceed four times
+- **Cost.** The median input tokens of a record review are computed over every record run: the ledger's entries, plus
+  the job log's `PG_METRICS` line for any run whose ledger entry was lost. `peanut-gallery metrics` reads only ledgers,
+  so the job-log runs are added by hand until a race-free ledger write exists. If the median exceeds four times
   the median of a code review on the same repository, the diff-tier fallback in [[decision-record-review-adr/D6]] is
   evaluated.
 - **Trust.** Record text, tool output and docket output are user-turn data ([[adr-0003]]).
