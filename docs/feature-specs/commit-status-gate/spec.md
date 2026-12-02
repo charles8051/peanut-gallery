@@ -105,7 +105,9 @@ the push's waiting run, then skip, leaving the new head with no status
 ([#22](https://github.com/charles8051/peanut-gallery/issues/22)). Other comments get a
 group of their own. The action refuses them and writes nothing, so they need no ordering.
 A comment that is admitted and replaces a waiting push run loses nothing: the head moved,
-so the comment run reviews it in full and posts the status for it.
+so the comment run reviews it in full and posts the status for it. Its `review` check run
+belongs to the default branch, though, so the head gets none: the deprecated `await-review`,
+which waits on that check, can time out even though the review landed. The status is unaffected.
 
 `action.yml` pins a prebuilt image, and the pin can only name a build of an earlier commit.
 The commit that adds the input therefore pins an image that ignores it. The input takes
