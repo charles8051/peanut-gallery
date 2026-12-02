@@ -58,7 +58,7 @@ One unit of review input.
 | `repo`, `pr` | Source pull request |
 | `baseSha`, `headSha` | Merge base and the head under review. The diff is `baseSha..headSha`. |
 | `origin` | `first-push` (`headSha` is the PR's first-pushed commit) or `seeded` (see below) |
-| `seededFrom` | For a seeded case only: the source PR's merged head and the seed patch applied to it |
+| `seededFrom` | For a seeded case only: the source PR's first-pushed head, its merged head, and the seed patch applied to the merged head |
 | `intent` | PR title and body as first written. Both arms see the same text. |
 | `defects` | Known defects present at `headSha` (see below) |
 | `exposure` | `public` or `private`. Gates which arms may see the case. |
