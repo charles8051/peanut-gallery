@@ -27,14 +27,20 @@ public static class PullRequestScope
 	/// direction: a parse that yielded no files is indistinguishable from "this PR changes nothing",
 	/// and believing it would drop every file the PR did change.</para>
 	/// </summary>
-	public static Diff Restrict(Diff delta, Diff? cumulative)
+	/// <param name="findingFiles">Files the reviewer's open findings point at, always kept. A file
+	/// the PR added and then deleted, or restored to the base's version, is absent from the
+	/// cumulative diff at the new head, yet the delta's change to it is exactly what should
+	/// resolve a finding there. A PR file with no finding on it that is reverted this way drops
+	/// out, which costs nothing: there is no finding for the reversal to settle.</param>
+	public static Diff Restrict(Diff delta, Diff? cumulative, IEnumerable<string>? findingFiles = null)
 	{
 		if (cumulative is null || cumulative.IsEmpty || cumulative.Files.Count == 0)
 		{
 			return delta;
 		}
 
-		var touched = new HashSet<string>(StringComparer.Ordinal);
+		var touched = new HashSet<string>(
+			(findingFiles ?? []).Where(p => !string.IsNullOrEmpty(p)), StringComparer.Ordinal);
 		foreach (var f in cumulative.Files)
 		{
 			touched.Add(f.Path);

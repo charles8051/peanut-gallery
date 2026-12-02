@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -102,22 +103,63 @@ public class BaseMergeDeltaWiringTests
 		Assert.Contains(BaseOnly, Msg.User(reviewer.FirstRequest!));
 	}
 
-	private sealed class CountingReviewer : IReviewer
+	[Fact]
+	public async Task Reverting_a_file_with_an_open_finding_still_reaches_the_reviewer()
 	{
-		private int _calls;
+		// The PR deleted the file its standing finding is on; the cumulative diff at the new head
+		// no longer names it, but the deletion is what lets the reviewer resolve the finding.
+		var cumulative = Diff.Parse(File("src/Other.cs", "+other\n"));
+		var delta = Diff.Parse(File(PrFile, "-mine\n") + File(BaseOnly, "+from main\n"));
 
-		public int Calls => _calls;
+		var (_, reviewer) = await RunAsync(delta, cumulative);
 
-		public ReviewRequest? FirstRequest { get; private set; }
+		Assert.Equal(1, reviewer.Calls);
+		var user = Msg.User(reviewer.FirstRequest!);
+		Assert.Contains(PrFile, user);
+		Assert.DoesNotContain(BaseOnly, user);
+	}
+
+	[Fact]
+	public async Task The_smaller_retry_after_an_empty_reply_keeps_the_same_scope()
+	{
+		// Large enough that the shrink ladder trims the diff: the PR's file is dropped by the cap,
+		// and a retry built from the unscoped delta would then show only the base's file.
+		var big = string.Concat(Enumerable.Repeat("+a line of this pull request's own work\n", 1800));
+		var delta = Diff.Parse(File(PrFile, big) + File(BaseOnly, "+from main\n"));
+
+		var reviewer = new CountingReviewer("", """{"summary":"s","findings":[]}""");
+		await ReviewRunner.RunAsync(new ReviewRunRequest(
+			Config, Repo, Head, AfterTurnOne,
+			(_, _) => Task.FromResult(delta), reviewer, Baseline: Cumulative));
+
+		Assert.True(reviewer.Requests.Count >= 2);
+		Assert.All(reviewer.Requests, r => Assert.DoesNotContain(BaseOnly, Msg.User(r)));
+	}
+
+	private sealed class CountingReviewer(params string[] replies) : IReviewer
+	{
+		private readonly List<ReviewRequest> _requests = [];
+
+		public int Calls => _requests.Count;
+
+		public IReadOnlyList<ReviewRequest> Requests => _requests;
+
+		public ReviewRequest? FirstRequest => _requests.FirstOrDefault();
 
 		public Task<PersonaReview> ReviewAsync(ReviewTask task, CancellationToken ct = default) =>
 			Task.FromResult(new PersonaReview(task.Persona, task.Repo, []));
 
 		public Task<ModelReply> CompleteAsync(ReviewRequest request, string repoPath, CancellationToken ct = default)
 		{
-			Interlocked.Increment(ref _calls);
-			FirstRequest ??= request;
-			return Task.FromResult(ModelReply.Untracked("""{"summary":"s","findings":[]}"""));
+			lock (_requests)
+			{
+				_requests.Add(request);
+				var n = _requests.Count;
+				var text = replies.Length == 0
+					? """{"summary":"s","findings":[]}"""
+					: replies[n - 1 < replies.Length ? n - 1 : replies.Length - 1];
+				return Task.FromResult(ModelReply.Untracked(text));
+			}
 		}
 	}
 }

@@ -317,7 +317,9 @@ public static class ReviewRunner
 
             // A continued turn's compare also carries whatever a merge from the base brought in;
             // keep only the files this PR touches (#87). The first turn is already the PR's diff.
-            var prDelta = prior.IsFirstTurn ? rawDelta : PullRequestScope.Restrict(rawDelta, req.Baseline);
+            var prDelta = prior.IsFirstTurn
+                ? rawDelta
+                : PullRequestScope.Restrict(rawDelta, req.Baseline, prior.OpenFindings.Select(f => f.File));
 
             // Nothing new from the PR and nobody asked the panel anything: a model call here would
             // re-judge the same findings against no new evidence. Move the session to this head
@@ -445,7 +447,7 @@ public static class ReviewRunner
                     foreach (var shape in PromptReduction.Ladder(context is not null, filtered.Diff.Raw.Length))
                     {
                         var fd = shape.DiffMaxBytes is int cap
-                            ? DiffFilter.Apply(rawDelta, policy with { MaxBytes = cap })
+                            ? DiffFilter.Apply(prDelta, policy with { MaxBytes = cap })
                             : filtered;
                         var ctx = shape.IncludeContext ? context : null;
                         request = Build(fd, ctx);   // adopt as the current prompt so repair/verify use it too

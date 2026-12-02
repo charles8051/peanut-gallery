@@ -87,6 +87,19 @@ public class PullRequestScopeTests
 		Assert.Equal(["src/New.cs"], Paths(PullRequestScope.Restrict(delta, cumulative)));
 	}
 
+	[Fact]
+	public void A_file_the_pull_request_reverted_is_kept_while_a_finding_points_at_it()
+	{
+		// Added on an earlier turn, deleted on this one: gone from the cumulative diff at the new
+		// head, but the deletion is what settles the finding filed against it.
+		var delta = Parse(File("src/Gone.cs", "-was mine\n"), File("docs/theirs.md", "+theirs\n"));
+		var cumulative = Parse(File("src/Mine.cs", "+mine\n"));
+
+		var scoped = PullRequestScope.Restrict(delta, cumulative, ["src/Gone.cs", ""]);
+
+		Assert.Equal(["src/Gone.cs"], Paths(scoped));
+	}
+
 	[Theory]
 	[InlineData(null)]
 	[InlineData("")]

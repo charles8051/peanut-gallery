@@ -76,7 +76,10 @@ findings on code the author did not write and cannot reasonably fix (#87).
 `PullRequestScope.Restrict` (Core) narrows a continued turn's delta to the files that
 appear in the PR's cumulative diff (`compare(base...head)`, the run's `Baseline`, which
 each shell already resolves once per run). A renamed file matches on either its old or
-its new path. The runner applies it before `DiffFilter`; `OwnRemovals` still reads the
+its new path. A file one of the persona's open findings points at is always kept: a file the
+PR added and later deleted, or restored to the base's version, drops out of the cumulative
+diff, yet that change is what should resolve the finding. The runner applies the filter
+before `DiffFilter` (and to the shrink ladder's retries); `OwnRemovals` still reads the
 unrestricted delta, because its arithmetic needs a complete diff. A missing or unusable
 cumulative diff (failed fetch, no base ref, a parse with no files) filters nothing.
 
