@@ -38,6 +38,25 @@ public class ModelTextPropertyTests
 	[InlineData("```\n\t```\n<!-- x\n```\n<!-- x")]
 	public void Block_parses_without_raw_html(string text) => AssertContained(text);
 
+	// GFM splits a table row into cells before it finds code spans. Markdig does not, so this is
+	// asserted on the output.
+	[Theory]
+	[InlineData("|---|---|", "\\|---|---|")]
+	[InlineData("    |---|---|", "    \\|---|---|")]
+	[InlineData("  > :--", "  \\> :--")]
+	public void Block_escapes_a_table_delimiter_row_at_any_indentation(string row, string expected)
+	{
+		Assert.Equal("10. x\n\n    a | b\n" + expected, ModelText.Block("10. x\n\n    a | b\n" + row));
+	}
+
+	[Fact]
+	public void Block_keeps_code_fenced_under_a_deeply_indented_list_item()
+	{
+		Assert.Equal(
+			"10. step\n```cs\nList<T> x;\n```",
+			ModelText.Block("10. step\n    ```cs\n    List<T> x;\n    ```"));
+	}
+
 	[Theory]
 	[InlineData("see [the docs](https://example.com/a) and `List<T>`")]
 	[InlineData("a | b is `x || y<z>`")]

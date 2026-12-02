@@ -126,8 +126,9 @@ public static class ModelText
 	}
 
 	// The row under a table header. A table splits its cells before it finds code spans, so model
-	// text gets no tables. Indentation and quote markers are allowed for: the row may sit in a
-	// container.
+	// text gets no tables. Any indentation and quote markers are allowed for: under a list item, a
+	// row indented four or more spaces is still a table. The cost is a visible backslash when such a
+	// line was indented code instead.
 	private static bool IsTableDelimiter(string line)
 	{
 		var dash = false;
@@ -343,7 +344,9 @@ public static class ModelText
 	private readonly record struct Fence(char Char, int Length, int Indent)
 	{
 		// Any number of spaces, then three or more of '`' or '~'. A backtick fence's info string may
-		// not contain a backtick, or the line is an inline code span instead.
+		// not contain a backtick, or the line is an inline code span instead. Four or more spaces can
+		// be a fence under a list item or a literal marker in indented code. It is read as a fence:
+		// the first keeps its code, and the second loses only the marker lines.
 		public static Fence? Opening(string line)
 		{
 			var i = 0;
