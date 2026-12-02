@@ -206,6 +206,7 @@ public class PanelCommentModeTests
         var body = rerun.RenderedBodies[0];
         Assert.Contains("null deref", body);
         Assert.DoesNotContain("_No findings._", body);
+        Assert.DoesNotContain("carried forward", body); // it reviewed this head
     }
 
     [Fact]
@@ -264,6 +265,7 @@ public class PanelCommentModeTests
         Assert.Contains("null deref", body);                    // still on the board
         Assert.Contains("Did not report", body);                // the outage is still disclosed
         Assert.Contains("earlier finding(s) still stand", body); // and dated, so it doesn't read as fresh
+        Assert.Contains("1 finding carried forward, not re-verified at `sha2`", body); // #38
     }
 
     [Fact]
