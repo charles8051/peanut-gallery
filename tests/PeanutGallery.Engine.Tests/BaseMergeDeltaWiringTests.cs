@@ -136,6 +136,64 @@ public class BaseMergeDeltaWiringTests
 		Assert.All(reviewer.Requests, r => Assert.DoesNotContain(BaseOnly, Msg.User(r)));
 	}
 
+	private const string Reverted = "src/A.cs";
+
+	// This push reverts A.cs (no finding on it), adapts the PR's file, and merges a base change.
+	private static readonly Diff RevertDelta = Diff.Parse(
+		File(Reverted, "-the pull request's change\n") + File(PrFile, "+now without A\n") + File(BaseOnly, "+from main\n"));
+
+	private static async Task<(CountingReviewer Reviewer, List<string> Asked)> RunWithPriorAsync(
+		Diff delta, System.Func<string, Diff> prior)
+	{
+		var reviewer = new CountingReviewer();
+		var asked = new List<string>();
+		await ReviewRunner.RunAsync(new ReviewRunRequest(
+			Config, Repo, Head, AfterTurnOne,
+			(_, _) => Task.FromResult(delta), reviewer, Baseline: Cumulative,
+			PriorBaselineSource: (sha, _) =>
+			{
+				lock (asked)
+				{
+					asked.Add(sha);
+				}
+
+				return Task.FromResult(prior(sha));
+			}));
+		return (reviewer, asked);
+	}
+
+	[Fact]
+	public async Task A_file_the_pull_request_reverted_reaches_the_reviewer_and_the_base_file_does_not()
+	{
+		var (reviewer, asked) = await RunWithPriorAsync(
+			RevertDelta, _ => Diff.Parse(File(Reverted, "+the pull request's change\n") + File(PrFile, "+mine\n")));
+
+		Assert.Equal(["aaaaaaa"], asked);
+		var user = Msg.User(reviewer.FirstRequest!);
+		Assert.Contains(Reverted, user);
+		Assert.DoesNotContain(BaseOnly, user);
+	}
+
+	[Fact]
+	public async Task The_diff_at_the_last_review_is_not_fetched_when_nothing_would_be_dropped()
+	{
+		var (_, asked) = await RunWithPriorAsync(
+			Diff.Parse(File(PrFile, "+more of mine\n")), _ => throw new System.InvalidOperationException("not expected"));
+
+		Assert.Empty(asked);
+	}
+
+	[Fact]
+	public async Task A_failed_fetch_of_the_diff_at_the_last_review_keeps_the_whole_delta()
+	{
+		var (reviewer, _) = await RunWithPriorAsync(
+			RevertDelta, _ => throw new System.InvalidOperationException("compare failed"));
+
+		var user = Msg.User(reviewer.FirstRequest!);
+		Assert.Contains(Reverted, user);
+		Assert.Contains(BaseOnly, user);
+	}
+
 	private sealed class CountingReviewer(params string[] replies) : IReviewer
 	{
 		private readonly List<ReviewRequest> _requests = [];

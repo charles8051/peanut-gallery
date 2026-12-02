@@ -76,24 +76,34 @@ findings on code the author did not write and cannot reasonably fix (#87).
 `PullRequestScope.Restrict` (Core) narrows a continued turn's delta to the files that
 appear in the PR's cumulative diff (`compare(base...head)`, the run's `Baseline`, which
 each shell already resolves once per run). A renamed file matches on either its old or
-its new path. A file one of the persona's open findings points at is always kept: a file the
-PR added and later deleted, or restored to the base's version, drops out of the cumulative
-diff, yet that change is what should resolve the finding. The runner applies the filter
-before `DiffFilter` (and to the shrink ladder's retries); `OwnRemovals` still reads the
-unrestricted delta, because its arithmetic needs a complete diff. A missing or unusable
-cumulative diff (failed fetch, no base ref, a parse with no files) filters nothing.
+its new path.
+
+Absence from the cumulative diff at the new head does not prove a file is the base's. A file
+the PR changed earlier and has now reverted (deleted again, or restored to the base's version)
+is absent too, and the reversal is the PR's own work that other files may depend on. So when
+the filter would drop anything, the runner fetches the PR's cumulative diff at the last
+reviewed SHA (`compare(base...lastSHA)`, through the `PriorBaselineSource` seam, once per
+distinct SHA per run) and keeps every delta file that appears there. A turn with nothing to
+drop pays no extra call. Files the persona's open findings point at are also always kept.
+
+The runner applies the filter before `DiffFilter` (and to the shrink ladder's retries);
+`OwnRemovals` still reads the unrestricted delta, because its arithmetic needs a complete
+diff. Every failure keeps the whole delta: a missing or unusable cumulative diff at either
+SHA (failed fetch, no base ref, a parse with no files), or a stored SHA that is not a commit.
 
 **Residual:** the filter is file-level. A file both the PR and the base changed keeps the
-base's hunks in the delta. Removing those needs an interdiff of the PR's cumulative diff
-at the last reviewed SHA against the one at the new head, a further compare per persona.
+base's hunks in the delta. Removing those needs an interdiff of the two cumulative diffs.
 
 ## Tests
 
 Core: codec round-trip (incl. null SHA / no-state), update parser, planner first-vs-
 continued + agent tool note, living-comment render (resolved only from turn 2),
-`PullRequestScopeTests` (base-only file dropped, renames, a file both sides touched).
+`PullRequestScopeTests` (base-only file dropped, renames, a file both sides touched, a file
+the PR reverted kept via the diff at the last reviewed SHA).
 Engine: `BaseMergeDeltaWiringTests` (base files kept out of the prompt; a base-only head
-carries the session forward with no model call).
+carries the session forward with no model call; a reverted file reaches the reviewer; the
+diff at the last reviewed SHA is fetched only when something would drop, and a failed fetch
+keeps the whole delta).
 Offline `review-pr --diff … --dry-run` exercises the wiring.
 
 ## Out of scope / follow-ups

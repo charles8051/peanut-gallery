@@ -97,6 +97,12 @@ public sealed record ReviewRunResult(IReadOnlyList<PersonaResult> Personas, stri
 /// delta differs, the PR's own baseline does not. Null (or a fetch that failed) degrades to
 /// <see cref="OwnRemovals.Unknown"/> and the prompt says nothing, which is the pre-#178 behaviour.
 /// </param>
+/// <param name="PriorBaselineSource">
+/// The pull request's cumulative diff at a given earlier commit (<c>compare/{base}...{sha}</c>),
+/// asked for only when restricting a continued turn's delta to <paramref name="Baseline"/> would
+/// drop a file. It tells a file the base changed from one this PR changed and then reverted (#87).
+/// Null = not available: the delta is restricted against <paramref name="Baseline"/> alone.
+/// </param>
 /// <param name="Publish">
 /// Where a rendered body goes THE MOMENT it is ready, instead of waiting for the whole panel
 /// (#116). Called once per persona as it lands, serialized single-writer, with the bodies to
@@ -127,7 +133,8 @@ public sealed record ReviewRunRequest(
     IPanelPlanner? PanelPlanner = null,
     Func<IReadOnlyList<string>, CancellationToken, Task>? Publish = null,
     TimeSpan? PersonaBudget = null,
-    Diff? Baseline = null);
+    Diff? Baseline = null,
+    Func<string, CancellationToken, Task<Diff>>? PriorBaselineSource = null);
 
 /// <summary>
 /// The reusable review-orchestration shell: fold a config panel + an anchored PR (head SHA +
@@ -150,6 +157,10 @@ public static class ReviewRunner
         var pairs = ReviewPlanner.Plan(req.Config, req.ConfigRepo, Diff.Empty);
         var policy = req.Filter ?? DiffFilterPolicy.Default;
         var maxCommentId = req.Existing.Count == 0 ? 0L : req.Existing.Max(c => c.Id);
+
+        // Personas usually share a last reviewed commit, so the PR's diff there is fetched once.
+        var priorBaselines = new System.Collections.Concurrent.ConcurrentDictionary<string, Lazy<Task<Diff>>>(
+            StringComparer.Ordinal);
 
         // The overall deadline for one turn's worth of work (#117). Applied around whole turns,
         // because the per-call budget underneath it is spent per attempt AND per call: a persona
@@ -317,9 +328,37 @@ public static class ReviewRunner
 
             // A continued turn's compare also carries whatever a merge from the base brought in;
             // keep only the files this PR touches (#87). The first turn is already the PR's diff.
+            var findingFiles = prior.OpenFindings.Select(f => f.File).ToList();
             var prDelta = prior.IsFirstTurn
                 ? rawDelta
-                : PullRequestScope.Restrict(rawDelta, req.Baseline, prior.OpenFindings.Select(f => f.File));
+                : PullRequestScope.Restrict(rawDelta, req.Baseline, findingFiles);
+
+            // Something would be dropped. It may be the base's, or a file this PR changed earlier and
+            // has now reverted; only the PR's cumulative diff at the last reviewed commit tells them
+            // apart. Fetched only here, so a turn with nothing to drop costs no extra call, and a
+            // failed fetch keeps the whole delta: reviewing a base file is the recoverable mistake.
+            if (prDelta.Files.Count < rawDelta.Files.Count && req.PriorBaselineSource is not null)
+            {
+                // Not shaped like a commit: the delta was already the full PR diff, and the stored
+                // value must not be compared against.
+                if (!Sha.IsCommitId(prior.LastReviewedSha))
+                {
+                    prDelta = rawDelta;
+                }
+                else try
+                {
+                    var previous = await priorBaselines.GetOrAdd(
+                        prior.LastReviewedSha!,
+                        sha => new Lazy<Task<Diff>>(() => req.PriorBaselineSource(sha, ct))).Value;
+                    prDelta = PullRequestScope.Restrict(rawDelta, req.Baseline, findingFiles, previous);
+                }
+                catch (Exception e) when (e is not OperationCanceledException)
+                {
+                    log?.Invoke($"[{persona.Id}] could not resolve the pull request's diff at " +
+                        $"{Sha.Short(prior.LastReviewedSha!)} ({e.Message}); reviewing the whole delta");
+                    prDelta = rawDelta;
+                }
+            }
 
             // Nothing new from the PR and nobody asked the panel anything: a model call here would
             // re-judge the same findings against no new evidence. Move the session to this head

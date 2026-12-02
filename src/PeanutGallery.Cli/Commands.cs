@@ -916,7 +916,11 @@ internal static class Commands
 					PanelPlanner: panelPlanner,
 					Publish: publishing ? PostAsync : null,
 					PersonaBudget: timeout,
-					Baseline: cumulative),
+					Baseline: cumulative,
+					// Same anchoring as the baseline, at the last reviewed commit instead of the head.
+					PriorBaselineSource: offlineDiff is null && gh is not null && !string.IsNullOrEmpty(baseRef)
+						? async (sha, _) => Diff.Parse(await gh.GetCompareDiffAsync(owner, repoSlug, baseRef, sha))
+						: null),
 				log: Console.Error.WriteLine);
 		}
 		catch (DiffTooLargeException e)

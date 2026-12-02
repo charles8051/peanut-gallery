@@ -100,6 +100,35 @@ public class PullRequestScopeTests
 		Assert.Equal(["src/Gone.cs"], Paths(scoped));
 	}
 
+	[Fact]
+	public void A_file_the_pull_request_owned_at_the_last_review_and_has_now_reverted_is_kept()
+	{
+		// Last review: the PR changed A.cs and B.cs, and B.cs depends on A.cs. This push restores
+		// A.cs to the base's version and adapts B.cs, alongside a merge from the base. A.cs is gone
+		// from the cumulative diff at the new head, but the reversal is the PR's own work and B.cs
+		// only makes sense next to it. The base's own file still drops out.
+		var delta = Parse(
+			File("src/A.cs", "-the pull request's change\n"),
+			File("src/B.cs", "+now without A's change\n"),
+			File("docs/theirs.md", "+theirs\n"));
+		var cumulative = Parse(File("src/B.cs", "+now without A's change\n"));
+		var previous = Parse(File("src/A.cs", "+the pull request's change\n"), File("src/B.cs", "+uses A\n"));
+
+		var scoped = PullRequestScope.Restrict(delta, cumulative, previous: previous);
+
+		Assert.Equal(["src/A.cs", "src/B.cs"], Paths(scoped));
+	}
+
+	[Fact]
+	public void An_unusable_previous_diff_filters_nothing()
+	{
+		// Supplied but unreadable is not "the PR owned nothing": keep the whole delta.
+		var delta = Parse(File("src/A.cs", "-reverted\n"), File("docs/theirs.md", "+theirs\n"));
+		var cumulative = Parse(File("src/B.cs", "+b\n"));
+
+		Assert.Same(delta, PullRequestScope.Restrict(delta, cumulative, previous: Diff.Parse("not a diff")));
+	}
+
 	[Theory]
 	[InlineData(null)]
 	[InlineData("")]

@@ -13,45 +13,53 @@ namespace PeanutGallery.Core;
 /// a finding on one blocks a gate the author cannot clear. A file the base alone touched is absent
 /// from the PR's cumulative diff (merge base to head), which is what this filter keys on.</para>
 ///
+/// <para>Absence from the cumulative diff at the new head is not enough on its own: a file the PR
+/// changed earlier and has now reverted (deleted again, or restored to the base's version) is
+/// absent too, and the reversal is the PR's own work that other files may depend on. The PR's
+/// cumulative diff at the last reviewed commit tells the two apart, so a shell that can fetch it
+/// passes it as <c>previous</c>.</para>
+///
 /// <para>File-level only. A file both the PR and the base changed keeps the base's hunks too; an
-/// interdiff of the cumulative diff at the two heads would remove them, at the cost of a second
-/// cumulative fetch per persona.</para>
+/// interdiff of the cumulative diff at the two heads would remove them.</para>
 /// </summary>
 public static class PullRequestScope
 {
 	/// <summary>
-	/// <paramref name="delta"/> without the files <paramref name="cumulative"/> does not touch,
-	/// matching a renamed file on either of its paths.
+	/// <paramref name="delta"/> without the files the pull request does not own, matching a renamed
+	/// file on either of its paths. A file is owned when it is in <paramref name="cumulative"/>, in
+	/// <paramref name="previous"/>, or named by <paramref name="findingFiles"/>.
 	///
-	/// <para>A missing or unusable cumulative diff returns the delta unchanged. That is the safe
-	/// direction: a parse that yielded no files is indistinguishable from "this PR changes nothing",
-	/// and believing it would drop every file the PR did change.</para>
+	/// <para>A missing or unusable <paramref name="cumulative"/> returns the delta unchanged, and so
+	/// does a <paramref name="previous"/> that was supplied but is unusable. That is the safe
+	/// direction: a parse that yielded no files is indistinguishable from "this PR changed nothing",
+	/// and believing it would drop files the PR did change. A null <paramref name="previous"/> means
+	/// it was not consulted.</para>
 	/// </summary>
-	/// <param name="findingFiles">Files the reviewer's open findings point at, always kept. A file
-	/// the PR added and then deleted, or restored to the base's version, is absent from the
-	/// cumulative diff at the new head, yet the delta's change to it is exactly what should
-	/// resolve a finding there. A PR file with no finding on it that is reverted this way drops
-	/// out, which costs nothing: there is no finding for the reversal to settle.</param>
-	public static Diff Restrict(Diff delta, Diff? cumulative, IEnumerable<string>? findingFiles = null)
+	/// <param name="cumulative">The PR's cumulative diff at the new head (base...head).</param>
+	/// <param name="findingFiles">Files the reviewer's open findings point at, always kept, so a
+	/// reversal that should resolve a finding reaches the reviewer even when
+	/// <paramref name="previous"/> could not be had.</param>
+	/// <param name="previous">The PR's cumulative diff at the last reviewed commit
+	/// (base...lastReviewed). A delta file in it was the PR's before this push, so a change to it
+	/// now is a reversal of the PR's own work, not a change from the base.</param>
+	public static Diff Restrict(
+		Diff delta, Diff? cumulative, IEnumerable<string>? findingFiles = null, Diff? previous = null)
 	{
-		if (cumulative is null || cumulative.IsEmpty || cumulative.Files.Count == 0)
+		if (!Usable(cumulative) || (previous is not null && !Usable(previous)))
 		{
 			return delta;
 		}
 
-		var touched = new HashSet<string>(
+		var owned = new HashSet<string>(
 			(findingFiles ?? []).Where(p => !string.IsNullOrEmpty(p)), StringComparer.Ordinal);
-		foreach (var f in cumulative.Files)
+		AddPaths(owned, cumulative!);
+		if (previous is not null)
 		{
-			touched.Add(f.Path);
-			if (f.RenamedFrom() is { } from)
-			{
-				touched.Add(from);
-			}
+			AddPaths(owned, previous);
 		}
 
 		var kept = delta.Files
-			.Where(f => touched.Contains(f.Path) || (f.RenamedFrom() is { } from && touched.Contains(from)))
+			.Where(f => owned.Contains(f.Path) || (f.RenamedFrom() is { } from && owned.Contains(from)))
 			.ToList();
 
 		if (kept.Count == delta.Files.Count)
@@ -62,5 +70,19 @@ public static class PullRequestScope
 		return kept.Count == 0
 			? Diff.Empty
 			: new Diff(string.Join("\n", kept.Select(k => k.Segment)), kept);
+	}
+
+	private static bool Usable(Diff? d) => d is not null && !d.IsEmpty && d.Files.Count > 0;
+
+	private static void AddPaths(HashSet<string> set, Diff diff)
+	{
+		foreach (var f in diff.Files)
+		{
+			set.Add(f.Path);
+			if (f.RenamedFrom() is { } from)
+			{
+				set.Add(from);
+			}
+		}
 	}
 }
