@@ -99,8 +99,8 @@ concurrency:
 Then add `peanut-gallery` to the branch's required status checks. It is `pending` while the
 panel reviews, `failure` while findings are open, `error` when a reviewer did not report,
 and `success` when the whole panel has reported the head commit with nothing on the board.
-A skip label or marker also posts `success`, so green means "may merge", not "was
-reviewed". A finding withdrawn in the PR conversation clears it too, if the comment
+A skip label or marker also posts `success` (a skipped draft stays `pending` until it is
+marked ready), so green means "may merge", not "was reviewed". A finding withdrawn in the PR conversation clears it too, if the comment
 trigger above is on. Needs the default `"comment": "panel"`. Details:
 [commit-status gate](docs/feature-specs/commit-status-gate/spec.md).
 
