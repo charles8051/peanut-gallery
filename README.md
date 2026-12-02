@@ -82,7 +82,13 @@ permissions:
   pull-requests: write
   statuses: write
 concurrency:
-  group: peanut-gallery-${{ github.event.pull_request.number || github.event.issue.number }}
+  group: >-
+    ${{ (github.event_name != 'issue_comment' ||
+    (github.event.issue.pull_request &&
+    github.event.comment.user.type == 'User' &&
+    contains(fromJSON('["OWNER","MEMBER","COLLABORATOR"]'), github.event.comment.author_association)))
+    && format('peanut-gallery-{0}', github.event.pull_request.number || github.event.issue.number)
+    || format('peanut-gallery-ignored-{0}', github.run_id) }}
   cancel-in-progress: false
 # ...
       - uses: charles8051/peanut-gallery@<sha>
@@ -93,8 +99,8 @@ concurrency:
 Then add `peanut-gallery` to the branch's required status checks. It is `pending` while the
 panel reviews, `failure` while findings are open, `error` when a reviewer did not report,
 and `success` when the whole panel has reported the head commit with nothing on the board.
-A skip label or marker also posts `success`, so green means "may merge", not "was
-reviewed". A finding withdrawn in the PR conversation clears it too, if the comment
+A skip label or marker also posts `success` (a skipped draft stays `pending` until it is
+marked ready), so green means "may merge", not "was reviewed". A finding withdrawn in the PR conversation clears it too, if the comment
 trigger above is on. Needs the default `"comment": "panel"`. Details:
 [commit-status gate](docs/feature-specs/commit-status-gate/spec.md).
 
@@ -104,7 +110,10 @@ must block until the review lands can keep using `peanut-gallery await-review`, 
 deprecated in favour of this status but works until it is removed in a later release.
 
 The concurrency group runs one review per PR at a time. Without it, an older run can finish
-after a newer one started and overwrite the newer run's status.
+after a newer one started and overwrite the newer run's status. Only comments the action
+will answer join it: GitHub keeps one waiting run per group and cancels the one it
+replaces, so a bot's comment just after a push would otherwise cancel that push's review
+and leave the new head with no status.
 
 ## The default panel
 
