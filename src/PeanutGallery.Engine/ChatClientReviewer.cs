@@ -92,10 +92,10 @@ public sealed class ChatClientReviewer : IReviewer
 		// fires first and owns the deadline. This is what makes the retry work — earlier attempts
 		// get a short TimeBox (RetrySchedule) that abandons a hung route well before the SDK's own
 		// timeout, so we can re-issue the call (OpenRouter re-routes) instead of sitting on one
-		// stuck attempt for the whole budget. Were the network timeout to fire first, TimeBox
-		// reclassifies its cancellation as a timeout too (see its cancellation-contract remarks).
-		using var client = _clientFactory(
-			provider, request.Model.ModelId, key, _timeout + TimeSpan.FromSeconds(30));
+		// stuck attempt for the whole budget. Were the network timeout to fire first, the catch
+		// around the call below raises it as a timeout too (ProviderTimeout).
+		var networkTimeout = _timeout + TimeSpan.FromSeconds(30);
+		using var client = _clientFactory(provider, request.Model.ModelId, key, networkTimeout);
 		var messages = request.Messages.Select(ToChatMessage).ToList();
 		// Cap the output. A review reply is small; without this a model can run away to its full
 		// context window (observed: minimax-m3 emitting 65,536 tokens, finish_reason:length), which is
@@ -153,6 +153,14 @@ public sealed class ChatClientReviewer : IReviewer
 						"the provider returned a reply the SDK could not map (no choices) — "
 							+ "usually an upstream generation that failed on the chosen route",
 						e);
+				}
+				// The SDK's own network timeout arrives wrapped in its retry aggregate, which TimeBox
+				// cannot see as a cancellation; left alone, its retry/config advice became the PR
+				// finding and the failure was neither retried nor counted as a timeout (#4). Raised
+				// as a TimeoutException so all three read it the way they read a TimeBox deadline.
+				catch (Exception e) when (ProviderTimeout.IsTimeout(e, token.IsCancellationRequested))
+				{
+					throw new TimeoutException(ProviderTimeout.Describe(networkTimeout), e);
 				}
 
 				usage = Meter(response.Usage);
