@@ -332,7 +332,8 @@ peanut-gallery eval report        <run-id> --store <dir> > report.md
 ## Requirements
 
 - [ ] An experiment file plus a corpus fully determines the plan. Its hash is recorded before any call.
-- [ ] Re-running an interrupted experiment makes no call that already succeeded.
+- [ ] Re-running an interrupted experiment makes no call whose reply was durably cached. Only calls
+      in flight at the interruption may be re-issued.
 - [ ] Re-scoring makes no reviewer or orchestrator call. Matcher calls happen only for pairs without
       a cached verdict, and count against the budget.
 - [ ] A `private` case never reaches an arm that requires `public`. Enforced in core, tested.
