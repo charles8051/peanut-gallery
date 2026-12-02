@@ -48,6 +48,8 @@ public static class ModelText
 		var lines = text.Replace("\r\n", "\n").Replace('\r', '\n').Split('\n');
 		var output = new List<string>(lines.Length + 1);
 		Fence? open = null;
+		var openedAt = 0;
+		var longestInside = 0;
 
 		foreach (var raw in lines)
 		{
@@ -58,17 +60,14 @@ public static class ModelText
 				{
 					// Parsers differ on which whitespace may follow a closing run, so none is kept.
 					output.Add(fence.Outdent(line).TrimEnd());
+					Lengthen(output, openedAt, output.Count - 1, fence, longestInside);
 					open = null;
-				}
-				else if (fence.IsRun(line))
-				{
-					// A run indented too far to close. It keeps its indentation if losing some
-					// would let it close.
-					var content = fence.Outdent(line);
-					output.Add(Indentation(content) > 3 ? content : line);
 				}
 				else
 				{
+					// A run indented too far to close is content, and may look closer once moved.
+					longestInside = Math.Max(longestInside, fence.RunOn(line));
+
 					// Code keeps the tabs it was written with.
 					output.Add(fence.Outdent(raw));
 				}
@@ -78,6 +77,8 @@ public static class ModelText
 
 			if (Fence.Opening(line) is { } opening)
 			{
+				openedAt = output.Count;
+				longestInside = 0;
 				output.Add(line[opening.Indent..]);
 				open = opening;
 				continue;
@@ -91,6 +92,7 @@ public static class ModelText
 		if (open is { } unclosed)
 		{
 			output.Add(new string(unclosed.Char, unclosed.Length));
+			Lengthen(output, openedAt, output.Count - 1, unclosed, longestInside);
 		}
 
 		return string.Join("\n", output).TrimEnd();
@@ -109,6 +111,20 @@ public static class ModelText
 		}
 
 		return new string(' ', width) + line[i..];
+	}
+
+	// Makes both ends of a fence longer than any run inside it, so that no content line can close it
+	// however it is indented.
+	private static void Lengthen(List<string> output, int open, int close, Fence fence, int inside)
+	{
+		if (inside < fence.Length)
+		{
+			return;
+		}
+
+		var run = new string(fence.Char, inside + 1);
+		output[open] = run + output[open][fence.Length..];
+		output[close] = run;
 	}
 
 	private static int Indentation(string line) => line.Length - line.TrimStart(' ').Length;
@@ -215,6 +231,7 @@ public static class ModelText
 				{
 					sb.Append(text, i, close + run - i);
 					i = close + run;
+					urls.Skip(i);
 				}
 				else
 				{
@@ -292,6 +309,9 @@ public static class ModelText
 	{
 		private int _read;
 		private bool _found;
+
+		// Passes over a code span: a URL written inside one is not a link.
+		public void Skip(int end) => _read = end;
 
 		public bool Covers(string text, int end)
 		{
@@ -418,10 +438,11 @@ public static class ModelText
 
 		// A closing run closes from up to three spaces in, or from as far in as the opening line
 		// when that sat deeper.
-		public bool ClosedBy(string line) => IsRun(line) && Indentation(line) <= Math.Max(3, Indent);
+		public bool ClosedBy(string line) => RunOn(line) > 0 && Indentation(line) <= Math.Max(3, Indent);
 
-		// Whether the line is nothing but a run long enough to close this fence, wherever it sits.
-		public bool IsRun(string line)
+		// The length of the run, when the line is nothing but a run long enough to close this fence,
+		// wherever it sits; otherwise zero.
+		public int RunOn(string line)
 		{
 			var trimmed = line.TrimStart(' ');
 			var run = 0;
@@ -430,7 +451,7 @@ public static class ModelText
 				run++;
 			}
 
-			return run >= Length && trimmed[run..].Trim().Length == 0;
+			return run >= Length && trimmed[run..].Trim().Length == 0 ? run : 0;
 		}
 	}
 }

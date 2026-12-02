@@ -60,6 +60,8 @@ public class ModelTextPropertyTests
 	[Theory]
 	[InlineData("see [the docs](https://example.com/a) and `List<T>`")]
 	[InlineData("a | b is `x || y<z>`")]
+	[InlineData("Compare `http://`/`https://`.")]
+	[InlineData("`www.`+`List<T>`")]
 	[InlineData("```cs\n  indented<T>\n```")]
 	public void Block_keeps_code_and_plain_links(string text) => Assert.Equal(text, ModelText.Block(text));
 
@@ -74,8 +76,9 @@ public class ModelTextPropertyTests
 	[Theory]
 	[InlineData("```make\nall:\n\t@echo hi\n```", "```make\nall:\n\t@echo hi\n```")]
 	[InlineData("  ```make\n  all:\n  \t@echo hi\n  ```", "```make\nall:\n\t@echo hi\n```")]
-	[InlineData("  ~~~\n    ~~~\n  List<T> x;\n  ~~~", "~~~\n    ~~~\nList<T> x;\n~~~")]
-	[InlineData("```\n    ```\n<T>\n```", "```\n    ```\n<T>\n```")]
+	[InlineData("  ~~~\n    ~~~\n  List<T> x;\n  ~~~", "~~~~\n  ~~~\nList<T> x;\n~~~~")]
+	[InlineData("```\n    ```\n<T>\n```", "````\n    ```\n<T>\n````")]
+	[InlineData("```cs\n\t````\n<T>", "`````cs\n\t````\n<T>\n`````")]
 	public void Block_keeps_fenced_code_content(string text, string expected) =>
 		Assert.Equal(expected, ModelText.Block(text));
 
