@@ -52,7 +52,9 @@ self-hosted runner.
    via the pure `ModelOverride.Apply`, so a repo can change the bundled panel's model
    without committing a config. Slots the config leaves unset stay unset. A malformed value
    or a provider the config does not declare is a CLI error naming the flag. Precedence is
-   flag > config.
+   flag > config. A panel already pinned on the PR keeps the models it was pinned with, exactly
+   as it does after a committed config edit: the override reaches a PR's reviewers from the
+   turn that pins its panel onward, so set it before the PR opens.
 
 ## Invocation model
 

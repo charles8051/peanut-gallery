@@ -5,6 +5,8 @@ set -eu
 
 config="${PG_CONFIG:-}"
 [ -n "$config" ] || config="/peanut/default.json"
+# Read before the provider-keys exports below, so a KEY=VALUE line cannot replace the input.
+model="${PG_MODEL:-}"
 
 # Generic provider keys: one KEY=VALUE per line from the `provider-keys` action input.
 # Export each so any provider's apiKeyEnv (NVIDIA_API_KEY, TOGETHER_API_KEY, ...) is
@@ -25,8 +27,8 @@ fi
 
 # The `model` input, when set, overrides every model in the config (bundled or committed).
 # The CLI validates its shape; an unset input adds nothing.
-if [ -n "${PG_MODEL:-}" ]; then
-  set -- --model "$PG_MODEL"
+if [ -n "$model" ]; then
+  set -- --model "$model"
 else
   set --
 fi
