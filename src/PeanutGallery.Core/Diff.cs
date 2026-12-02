@@ -174,6 +174,11 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 				rename = true;
 				renameTo = Unquote(line["rename to ".Length..]);
 			}
+			else if (!inHunk && line.StartsWith("copy to ", StringComparison.Ordinal))
+			{
+				// A pure copy, like a pure rename, has no marker lines to read the path from.
+				renameTo = Unquote(line["copy to ".Length..]);
+			}
 			else if (line.StartsWith("Binary files ", StringComparison.Ordinal)
 				|| line.StartsWith("GIT binary patch", StringComparison.Ordinal))
 			{

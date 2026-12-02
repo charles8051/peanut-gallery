@@ -69,6 +69,20 @@ public class DiffPathTests
 	}
 
 	[Fact]
+	public void A_pure_copy_with_spaces_takes_the_copy_to_path()
+	{
+		const string raw =
+			"diff --git a/old name.cs b/new name.cs\n"
+			+ "similarity index 100%\n"
+			+ "copy from old name.cs\n"
+			+ "copy to new name.cs\n";
+
+		var file = Assert.Single(Diff.Parse(raw).Files);
+
+		Assert.Equal("new name.cs", file.Path);
+	}
+
+	[Fact]
 	public void A_quoted_path_is_decoded_including_octal_utf8_and_escaped_quotes()
 	{
 		const string raw =
