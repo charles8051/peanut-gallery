@@ -283,4 +283,26 @@ public class ConversationModeTests
 
 		Assert.Contains(ConfigValidation.Validate(config), p => p.Scope == "conversation.mentions");
 	}
+
+	[Theory]
+	[InlineData(null)]
+	[InlineData("   ")]
+	[InlineData("I'm afraid I can't do that")]
+	[InlineData("[\"by design\"]")]
+	[InlineData("{\"withdrawn\": [")]
+	public void TryParse_answers_null_for_a_reply_it_cannot_read(string? reply)
+	{
+		Assert.Null(ReconcileParser.TryParse(reply));
+		Assert.True(ReconcileParser.Parse(reply).IsEmpty);
+	}
+
+	[Fact]
+	public void TryParse_reads_an_empty_verdict_as_a_decision_not_a_failure()
+	{
+		// "Nothing comes off the board" is an answer: the comments were dealt with.
+		var v = ReconcileParser.TryParse("""{"withdrawn":[],"resolved":[]}""");
+
+		Assert.NotNull(v);
+		Assert.True(v!.IsEmpty);
+	}
 }

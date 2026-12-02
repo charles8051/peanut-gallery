@@ -632,9 +632,10 @@ public static class ReviewRunner
     /// the panel reviews it and reads the comments in the same turn, and paying separately for both
     /// would be worse than the behaviour this replaces.</para>
     ///
-    /// <para>Total, like every other seam here: a throw or an unreadable reply leaves the board
-    /// exactly as it was and falls through, because this pass only ever REMOVES findings and a
-    /// failure must never remove one.</para>
+    /// <para>Total, like every other seam here: a throw or an unreadable reply leaves every
+    /// session exactly as it was, because this pass only ever REMOVES findings and a failure must
+    /// never remove one. That includes the comment cursor, so the next run retries the comments
+    /// rather than treating them as answered (#82).</para>
     /// </summary>
     private static async Task<ReviewRunResult?> ReconcileAsync(
         ReviewRunRequest req, IReadOnlyList<Persona> panel, IReadOnlyDictionary<string, ReviewSession> priors,
@@ -683,7 +684,10 @@ public static class ReviewRunner
         var model = conversation.Model ?? req.Config.PersonaModel ?? panel[0].Model;
         var maxCommentId = req.Existing.Count == 0 ? 0L : req.Existing.Max(c => c.Id);
         var sw = Stopwatch.StartNew();
-        ReconcileVerdicts verdicts;
+        // Null when the reconciler threw or answered with nothing readable. That is not "nothing
+        // comes off the board": nobody dealt with the comments, so they must stay unread for the
+        // next run to retry rather than be marked seen by a call that failed (#82).
+        ReconcileVerdicts? verdicts;
         var usage = ModelUsage.Unreported;
         try
         {
@@ -695,22 +699,29 @@ public static class ReviewRunner
                     SessionPlanner.Reconcile(model, repo, board, addressed), repo.Path, token),
                 budget, ct);
             usage = reply.Usage;
-            verdicts = ReconcileParser.Parse(reply.Text);
+            verdicts = ReconcileParser.TryParse(reply.Text);
             sw.Stop();
+            if (verdicts is null)
+            {
+                log?.Invoke($"[conversation] reconciliation reply was unreadable after {sw.Elapsed.TotalSeconds:F0}s; " +
+                    "the board is unchanged and the comments stay unread");
+            }
         }
         catch (Exception e) when (e is not OperationCanceledException)
         {
             sw.Stop();
             log?.Invoke($"[conversation] reconciliation failed after {sw.Elapsed.TotalSeconds:F0}s " +
-                $"({e.Message}); the board is unchanged");
-            verdicts = ReconcileVerdicts.Empty;
+                $"({e.Message}); the board is unchanged and the comments stay unread");
+            verdicts = null;
         }
 
         var results = new List<PersonaResult>(panel.Count);
         var removed = new List<string>();
         foreach (var persona in panel)
         {
-            var outcome = Reconciliation.Apply(priors[persona.Id], verdicts, maxCommentId);
+            var outcome = verdicts is null
+                ? new ReconciledSession(priors[persona.Id], [])
+                : Reconciliation.Apply(priors[persona.Id], verdicts, maxCommentId);
             removed.AddRange(outcome.Removed);
             results.Add(new PersonaResult(
                 persona.Id, persona.Name, PersonaOutcome.Unchanged, 0, null,
@@ -726,7 +737,7 @@ public static class ReviewRunner
 
         return BuildPanelResult(
             results, panel, panelSession, pin, req.HeadSha, log,
-            withdrawn: verdicts.Withdrawn, resolved: verdicts.Resolved, reconciled: true);
+            withdrawn: verdicts?.Withdrawn ?? [], resolved: verdicts?.Resolved ?? [], reconciled: true);
     }
 
     /// <summary>

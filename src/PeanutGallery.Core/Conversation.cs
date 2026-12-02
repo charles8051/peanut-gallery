@@ -185,9 +185,12 @@ public sealed record ReconcileVerdicts(IReadOnlyList<string> Withdrawn, IReadOnl
 }
 
 /// <summary>
-/// Reads a reconciliation reply. Total: anything unreadable is <see cref="ReconcileVerdicts.Empty"/>,
-/// which leaves the board exactly as it was - the safe direction, because this pass only ever
-/// removes and a failure to parse should never remove anything.
+/// Reads a reconciliation reply. <see cref="TryParse"/> answers null for a reply it cannot read,
+/// so the caller can tell a reconciler that decided nothing from one that never answered: only the
+/// first has dealt with the comments it was shown. <see cref="Parse"/> folds both into
+/// <see cref="ReconcileVerdicts.Empty"/>, which leaves the board exactly as it was - the safe
+/// direction, because this pass only ever removes and a failure to parse should never remove
+/// anything.
 ///
 /// <para>A <c>findings</c> array in the reply is <b>ignored</b>, not merged. The subtractive
 /// invariant is enforced here at the boundary rather than trusted to the prompt: a model that
@@ -196,17 +199,20 @@ public sealed record ReconcileVerdicts(IReadOnlyList<string> Withdrawn, IReadOnl
 /// </summary>
 public static class ReconcileParser
 {
-	public static ReconcileVerdicts Parse(string? reply)
+	public static ReconcileVerdicts Parse(string? reply) => TryParse(reply) ?? ReconcileVerdicts.Empty;
+
+	/// <summary>The verdicts in <paramref name="reply"/>, or null when it holds no readable JSON object.</summary>
+	public static ReconcileVerdicts? TryParse(string? reply)
 	{
 		if (string.IsNullOrWhiteSpace(reply))
 		{
-			return ReconcileVerdicts.Empty;
+			return null;
 		}
 
 		var json = FindingsParser.ExtractJsonObject(reply);
 		if (json is null)
 		{
-			return ReconcileVerdicts.Empty;
+			return null;
 		}
 
 		try
@@ -214,7 +220,7 @@ public static class ReconcileParser
 			using var doc = JsonDocument.Parse(json);
 			if (doc.RootElement.ValueKind != JsonValueKind.Object)
 			{
-				return ReconcileVerdicts.Empty;
+				return null;
 			}
 
 			return new ReconcileVerdicts(
@@ -223,7 +229,7 @@ public static class ReconcileParser
 		}
 		catch (JsonException)
 		{
-			return ReconcileVerdicts.Empty;
+			return null;
 		}
 	}
 

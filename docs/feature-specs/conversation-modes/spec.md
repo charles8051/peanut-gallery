@@ -118,6 +118,11 @@ It advances `LastSeenCommentId` (so the same comment cannot re-trigger it) and p
 board. The panel comment discloses that the withdrawal came from a reconciliation pass
 rather than from the persona that raised the finding.
 
+A reconciliation that throws, times out, or answers with nothing readable changes no session
+at all, `LastSeenCommentId` included. The comments it was shown stay unread, so the next run
+retries them. A readable reply that withdraws nothing is an answer and does advance the
+cursor ([#82](https://github.com/charles8051/peanut-gallery/issues/82)).
+
 ### When each path runs
 
 | Head moved? | Addressed comments? | Mode | Outcome |
