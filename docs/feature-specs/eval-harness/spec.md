@@ -83,8 +83,8 @@ A case with no defects is a **clean control**. Clean controls measure noise.
 A **corpus** is a versioned manifest of cases plus a snapshot of each case. The snapshot is a git
 bundle holding `baseSha` and `headSha` with their full trees, plus the extracted diff. Any arm can
 materialise a worktree from the bundle, including repo-tier personas and external tools that read
-unchanged files. A repository with submodules gets one more bundle per submodule, at the commit the
-gitlink pins. If a submodule commit cannot be fetched, `corpus add` rejects the case. Cases never
+unchanged files. A repository with submodules gets one more bundle per submodule, holding every commit
+its gitlinks pin at `baseSha` and at `headSha`. If a submodule commit cannot be fetched, `corpus add` rejects the case. Cases never
 need a live checkout or network access once snapshotted.
 
 ### Arm
@@ -332,8 +332,9 @@ peanut-gallery eval report        <run-id> --store <dir> > report.md
 ## Requirements
 
 - [ ] An experiment file plus a corpus fully determines the plan. Its hash is recorded before any call.
-- [ ] Re-running an interrupted experiment makes no call whose reply was durably cached. Only calls
-      in flight at the interruption may be re-issued.
+- [ ] Re-running an interrupted experiment makes no call whose reply was durably cached. Any call
+      without a durably cached reply may be re-issued, including one whose reply arrived but was not
+      yet written.
 - [ ] Re-scoring makes no reviewer or orchestrator call. Matcher calls happen only for pairs without
       a cached verdict, and count against the budget.
 - [ ] A `private` case never reaches an arm that requires `public`. Enforced in core, tested.
