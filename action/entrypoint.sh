@@ -5,6 +5,14 @@ set -eu
 
 config="${PG_CONFIG:-}"
 [ -n "$config" ] || config="/peanut/default.json"
+# The `model` input, when set, overrides every model in the config (bundled or committed);
+# the CLI validates its shape. Held in the positional parameters, built BEFORE the
+# provider-keys exports below: no KEY=VALUE line (`model=`, `PG_MODEL=`) can export over them.
+if [ -n "${PG_MODEL:-}" ]; then
+  set -- --model "$PG_MODEL"
+else
+  set --
+fi
 
 # Generic provider keys: one KEY=VALUE per line from the `provider-keys` action input.
 # Export each so any provider's apiKeyEnv (NVIDIA_API_KEY, TOGETHER_API_KEY, ...) is
@@ -23,4 +31,4 @@ $PG_PROVIDER_KEYS
 PG_KEYS_EOF
 fi
 
-exec dotnet /app/peanut-gallery.dll review-pr --pr "${PG_PR_NUMBER:-}" --config "$config"
+exec dotnet /app/peanut-gallery.dll review-pr --pr "${PG_PR_NUMBER:-}" --config "$config" "$@"

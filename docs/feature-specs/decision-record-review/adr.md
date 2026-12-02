@@ -69,7 +69,8 @@ The two workflows share a pull request, so the record config:
 With `queue: single`, a group holds one running and one pending run, and a newer pending run cancels the older one. The
 record workflow runs on pull request events, not comments. Most are pushes, and `opened`, `reopened` and
 `ready_for_review` each review the head at that moment. So the run that is cancelled is usually for an older head,
-which supersession would skip anyway, or for the same head the newer run reviews. `queue: max`, which keeps every pending run, would queue obsolete reviews ahead of the current one.
+which supersession would skip anyway, or for the same head the newer run reviews. `queue: max`, which keeps every
+pending run, would queue obsolete reviews ahead of the current one.
 
 GitHub orders runs by when they reach the group and does not guarantee that order follows the pushes. If an older
 push's run arrives last, it cancels the newer pending run, then exits through supersession, and the current head gets

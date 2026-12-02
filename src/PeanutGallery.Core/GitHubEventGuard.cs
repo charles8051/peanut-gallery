@@ -86,6 +86,8 @@ public static class GitHubEventGuard
 		}
 	}
 
+	// The review workflow's concurrency group repeats this test as an expression (#22): a
+	// comment it rejects must not join the PR's group. Change both together.
 	public static bool IsTrustedCommentEvent(string? eventJson)
 	{
 		if (string.IsNullOrWhiteSpace(eventJson))
