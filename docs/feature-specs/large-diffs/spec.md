@@ -6,13 +6,13 @@ type: feature-spec
 # Feature Spec: Large-diff handling
 
 ## Status
-**Phase 1 implemented** (relevance filter + size cap). Phase 2 (chunking) deferred.
+**Phase 1 implemented** (relevance filter + size cap), with its trim measured per run. Phase 2 (chunking) deferred until that data says it is needed.
 
 | Field        | Value        |
 |--------------|--------------|
 | Author       | Charles Lee  |
 | Created      | 2026-06-26   |
-| Last Updated | 2026-06-26   |
+| Last Updated | 2026-12-02   |
 
 ## Purpose
 
@@ -45,6 +45,11 @@ Pure-core `Diff` transforms; no extra model calls.
 Applied on every turn (the incremental delta is usually small; this bites mainly on
 the first-turn full diff or a large push).
 
+**Measured, not assumed (#35).** Each run records in its metrics ledger line what the filter and the
+budget would take out of the PR's whole diff (`DiffTrim`: files dropped, bytes cut, bytes sent), and
+`peanut-gallery metrics` reports the share of runs the budget cut and the p95 of bytes cut. See
+[run-metrics](../run-metrics/spec.md). Phase 2 waits on that data.
+
 ## Affected layers
 
 | Project / area              | Change |
@@ -61,7 +66,8 @@ size-cap omits largest, under-budget keeps all, gitignore-style glob matching.
 
 - **Phase 2 — chunking (map-reduce):** split a large *substantive* diff into
   size-budgeted chunks, review each, dedupe-merge findings. For PRs where even the
-  filtered diff overflows.
+  filtered diff overflows. Deferred until the `Diff cap` figures from the metrics
+  ledger show how often the budget cuts, and by how much (#35).
 - **Agent-pull:** for `agent`-tier personas, hand the changed-file list + tools
   instead of the diff, so the agent reads only what it needs.
 

@@ -21,6 +21,15 @@ public sealed class ChatClientReviewer : IReviewer
 	// the final attempt gets the full budget. See RetrySchedule for the property this guarantees.
 	private static readonly TimeSpan FirstAttempt = TimeSpan.FromSeconds(240);
 
+	// How many rounds of tool calls an agent-tier persona may run inside one model call (the library's
+	// MaximumIterationsPerRequest; the model is called once more after the last round). Anyone can set
+	// "tier":"agent" in a public Action's config, and each round resends the whole growing
+	// conversation, so input cost climbs roughly with the square of the round count; the library
+	// default of 40 is a bound only in name. 12 rounds is enough to orient, read the touched files and
+	// chase a few references (a round can carry several parallel tool calls), and a review that has
+	// not converged by then is looping, not still learning.
+	public const int AgentToolRoundCap = 12;
+
 	private readonly IReadOnlyDictionary<string, ProviderConfig> _providers;
 	private readonly Func<string, string?> _env;
 	private readonly TimeSpan _timeout;
@@ -95,7 +104,12 @@ public sealed class ChatClientReviewer : IReviewer
 		// stuck attempt for the whole budget. Were the network timeout to fire first, the catch
 		// around the call below raises it as a timeout too (ProviderTimeout).
 		var networkTimeout = _timeout + TimeSpan.FromSeconds(30);
-		using var client = _clientFactory(provider, request.Model.ModelId, key, networkTimeout);
+		// Function invocation is layered here, over whatever the factory built, so the round cap is
+		// on the path a test drives too. It is a no-op unless ChatOptions.Tools are set (agent tier).
+		using var client = _clientFactory(provider, request.Model.ModelId, key, networkTimeout)
+			.AsBuilder()
+			.UseFunctionInvocation(configure: f => f.MaximumIterationsPerRequest = AgentToolRoundCap)
+			.Build();
 		var messages = request.Messages.Select(ToChatMessage).ToList();
 		// Cap the output. A review reply is small; without this a model can run away to its full
 		// context window (observed: minimax-m3 emitting 65,536 tokens, finish_reason:length), which is
@@ -161,6 +175,17 @@ public sealed class ChatClientReviewer : IReviewer
 				catch (Exception e) when (ProviderTimeout.IsTimeout(e, token.IsCancellationRequested))
 				{
 					throw new TimeoutException(ProviderTimeout.Describe(networkTimeout), e);
+				}
+
+				// At the round cap the function-invocation loop stops quietly and hands back the model's
+				// last turn: an unanswered tool call and no text. Left alone, that empty reply would walk
+				// the shrink-retry ladder and the JSON re-ask, each a fresh capped loop. Failing here,
+				// not retryable, makes it one visible failed turn instead.
+				if (response.Messages.LastOrDefault()?.Contents.OfType<FunctionCallContent>().Any() == true)
+				{
+					throw new InvalidOperationException(
+						$"the agent was still calling tools after {AgentToolRoundCap} rounds, its cap, " +
+						"so it produced no review");
 				}
 
 				usage = Meter(response.Usage);

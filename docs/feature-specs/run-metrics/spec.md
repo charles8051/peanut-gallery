@@ -257,6 +257,30 @@ already documents, where collapsing "not recorded" into a factual zero silently 
 measurement. `WriteLine` emits `m.SchemaVersion` rather than the build constant, so re-writing a
 historical line cannot launder its absences into recorded zeros.
 
+**How much the diff cap trims (#35).** Whether the [large-diffs](../large-diffs/spec.md) cap needs
+chunking behind it depends on how often the byte budget actually cuts a PR, and by how much. Until
+now nothing recorded that. `RunContext.Trim` is a `DiffTrim` with three counts: files the relevance
+filter dropped (binary, rename-only, ignore-glob), bytes the byte budget cut, and bytes left to send.
+The shell computes it the way it computes `Shape`. It runs `DiffTrim.Of` over the run's cumulative
+diff under the same `DiffFilterPolicy` the runner uses, so it measures what a first-turn review of
+the PR at that head is sent, whichever turn the run was for each persona. Per-persona deltas and the
+empty-reply shrink ladder are not counted.
+
+Ledger key `trim`, an object like `shape`. **Its presence means recorded.** Inside it, `d`, `c` and
+`s` are written only when non-zero, so an untrimmed run costs `"trim":{"s":N}` (about 20 bytes, ~1.3%
+of a realistic line) and a cut one about 40. Missing subkeys read back as 0, which is safe because
+the enclosing object already says the run was measured. A line with no `trim` object reads as `null`
+(not recorded), never as an untrimmed run. This is the same null-versus-zero rule as `Shape`, and it
+needs no schema bump. A run whose cumulative diff did not resolve, or resolved to the `Diff.Empty`
+sentinel of a run with no base ref, has no `trim` either. `DiffTrim.Measure` is total and returns
+null on any fault, because it runs between the engine and the final PR write and gate status, and a
+metric must never be able to block the review.
+
+`MetricsReport.DiffCap` folds the runs that recorded a trim: how many the budget cut (as a share, and
+as distinct PRs, since each push re-measures the same PR), the p95 of bytes cut over those runs, and
+how many runs had files dropped by the filter. `metrics` prints it as one `Diff cap:` line, plus a
+count of runs that recorded no trim. The line is left out when no run in the window recorded one.
+
 ## Deliberately out of scope
 
 - **A severity histogram (#186's secondary, split out).** `c.Posted` is `IReadOnlyList<Finding>`, so
