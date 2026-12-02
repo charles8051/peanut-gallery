@@ -28,8 +28,16 @@ definitions of "the review is done" that can drift.
 | `0` whole panel reported, no findings | `success` (a skip label or marker also posts `success`) |
 | `2` findings | `failure` |
 | `4` a reviewer did not report, or the panel carries none | `error` (`ReviewGate.After` maps `ReviewVerdict.Incomplete`) |
-| `4` the review job threw before posting a verdict | `pending` if it had posted `pending`, otherwise none; a required check holds either way |
-| `3` timed out | `pending`, or not posted yet; a required check holds either way |
+| `4` the review job threw before posting a verdict | see below |
+| `3` timed out | `pending`, or this run has not posted yet |
+
+A job that throws leaves the status where it was at the throw. In `review-pr`
+(`Commands.cs`), `GetPullRequestAsync` and the skip and supersession checks run before
+the `ReviewGate.Reviewing` post, and `ReviewGate.After` is posted after the panel comment. A throw
+after the `pending` post leaves `pending`. A throw before it leaves the status the commit
+already had: none on a push's first run, which a required check holds on, or the earlier
+run's verdict on a same-SHA comment run. That earlier verdict is the last completed review
+of the commit, so it is still a true answer about that commit.
 
 Until it is deleted the command keeps its stdout and exit codes, so existing scripts
 behave as before. It prints a one-line pointer to `commit-status` on stderr, and the CLI
