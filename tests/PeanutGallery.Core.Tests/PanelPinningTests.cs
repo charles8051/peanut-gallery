@@ -483,6 +483,62 @@ public class PanelPinningTests
 		Assert.Single(merged);
 	}
 
+	// ---- Settle ----
+
+	[Fact]
+	public void Seed_and_auto_with_nothing_generated_reviews_the_seed_unpinned()
+	{
+		// #19: the merged panel is the non-empty seed, but nothing was planned. Pinning it would
+		// stop the orchestrator ever running again on a PR that opened small and later grows code.
+		var seed = new[] { P("architect"), P("bug-hunter") };
+
+		var planned = PanelResolution.Settle(seed, seed, []);
+
+		Assert.False(planned.Pin);
+		Assert.Equal(["architect", "bug-hunter"], planned.Panel.Select(p => p.Id));
+	}
+
+	[Fact]
+	public void Auto_with_nothing_generated_falls_back_to_the_configured_panel_unpinned()
+	{
+		var planned = PanelResolution.Settle([P("architect")], [], []);
+
+		Assert.False(planned.Pin);
+		Assert.Equal(["architect"], planned.Panel.Select(p => p.Id));
+	}
+
+	[Fact]
+	public void A_generated_persona_on_the_panel_pins_the_merge()
+	{
+		var planned = PanelResolution.Settle([P("bug-hunter")], [P("bug-hunter")], [P("race-hunter", "concurrency")]);
+
+		Assert.True(planned.Pin);
+		Assert.Equal(["bug-hunter", "race-hunter"], planned.Panel.Select(p => p.Id));
+	}
+
+	[Fact]
+	public void The_unpinned_fallback_collapses_a_persona_assigned_twice()
+	{
+		// The runner keys sessions by persona id, so a repeated id would throw before any review.
+		var configured = new[] { P("bug-hunter"), P("bug-hunter") };
+
+		var planned = PanelResolution.Settle(configured, configured, []);
+
+		Assert.False(planned.Pin);
+		Assert.Equal(["bug-hunter"], planned.Panel.Select(p => p.Id));
+	}
+
+	[Fact]
+	public void Generated_personas_the_cap_drops_do_not_count_as_a_plan()
+	{
+		// The seed already fills the cap, so the merge is the seed alone: still not a plan.
+		var seed = new[] { P("a"), P("b") };
+
+		var planned = PanelResolution.Settle(seed, seed, [P("generated", "invented")], cap: 2);
+
+		Assert.False(planned.Pin);
+	}
+
 	// ---- PersonaIdentity ----
 
 	[Theory]

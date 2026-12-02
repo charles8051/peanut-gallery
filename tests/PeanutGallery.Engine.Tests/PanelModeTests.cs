@@ -138,6 +138,24 @@ public class PanelModeTests
     }
 
     [Fact]
+    public async Task Seed_and_auto_with_an_empty_plan_reviews_the_seed_and_retries_next_run()
+    {
+        // #19: the seed alone is not a plan, so it must not be frozen for the PR's life.
+        var planner = new CountingPlanner([]);
+        var first = await ReviewRunner.RunAsync(
+            Request(Config(PanelMode.SeedAndAuto, "bug-hunter"), planner));
+
+        Assert.Equal("bug-hunter", Assert.Single(first.Personas).PersonaId);
+        Assert.False(PanelCodec.IsPinned(first.RenderedBodies[0]));
+
+        var existing = new[] { new ExistingComment(1, first.RenderedBodies[0], "github-actions", IsBot: true) };
+        await ReviewRunner.RunAsync(
+            Request(Config(PanelMode.SeedAndAuto, "bug-hunter"), planner, existing, headSha: "sha2"));
+
+        Assert.Equal(2, planner.Calls);
+    }
+
+    [Fact]
     public async Task Auto_mode_with_no_planner_falls_back_loudly()
     {
         var lines = new List<string>();

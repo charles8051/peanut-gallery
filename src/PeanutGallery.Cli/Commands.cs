@@ -398,6 +398,13 @@ internal static class Commands
 	/// </summary>
 	public static async Task<int> AwaitReviewAsync(Args a)
 	{
+		// Deprecated (#73): the commit status gives the same verdict as an ordinary check, so there
+		// are two definitions of "the review is done" until this verb goes. Stderr only, so stdout
+		// and the exit codes that existing scripts branch on are unchanged.
+		Console.Error.WriteLine(
+			"await-review is deprecated: set `commit-status: true` on the action and require the "
+			+ "`peanut-gallery` check instead (see docs/feature-specs/commit-status-gate/spec.md).");
+
 		if (!int.TryParse(a.Require("pr"), out var pr))
 		{
 			throw new CliError($"--pr must be a number, got '{a.Get("pr")}'");
