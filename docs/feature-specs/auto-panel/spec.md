@@ -84,6 +84,20 @@ This is the "Refute-or-Promote" shape with a per-PR finder panel.
    orchestrator does **not** run again. New commits are reviewed by the same personas that
    opened the review.
 
+**Only a generated panel is pinned (#19).** When planning yields nothing — no orchestrator, a
+failed or timed-out call, an empty diff, or a plan the fence rejects whole — the turn reviews with
+the configured panel and writes **no** pin, so the next run plans again. This holds in `seed+auto`
+as well as `auto`: the decision (`PanelResolution.Settle`) pins only when a generated persona
+reached the merged panel, not merely when the merged panel is non-empty, because the seed alone is
+just the configured panel and freezing it would make `seed+auto` fixed-for-life on PRs that open
+with a trivial diff and grow code later. A seed that already fills the cap is not pinned either; it
+reviews as configured every turn.
+
+The retry is deliberately unbounded. It costs one orchestrator call per run while the PR stays
+unpinned, the planner skips the call outright for an empty diff or a full seed, and the PRs it
+serves may only grow code many pushes in — a small attempt count would cut off the very case the
+retry exists for, and any bound would need retry state persisted in the PR comment.
+
 ## Presentation: per-persona today, unified panel comment (planned)
 
 Today each persona owns one self-updating PR comment. With a *dynamic* panel that has two
