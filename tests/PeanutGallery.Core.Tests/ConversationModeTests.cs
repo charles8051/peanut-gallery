@@ -283,4 +283,42 @@ public class ConversationModeTests
 
 		Assert.Contains(ConfigValidation.Validate(config), p => p.Scope == "conversation.mentions");
 	}
+
+	[Theory]
+	[InlineData(null)]
+	[InlineData("   ")]
+	[InlineData("I'm afraid I can't do that")]
+	[InlineData("[\"by design\"]")]
+	[InlineData("{\"withdrawn\": [")]
+	[InlineData("{}")]
+	[InlineData("{\"withdrawn\":\"oops\"}")]
+	[InlineData("{\"withdrawn\":[],\"resolved\":\"oops\"}")]
+	[InlineData("{\"summary\":\"looks fine\",\"findings\":[]}")]
+	[InlineData("{\"withdrawn\":[{\"title\":\"null deref\"}],\"resolved\":[]}")]
+	[InlineData("{\"withdrawn\":[\"null deref\", 7]}")]
+	public void TryParse_answers_null_for_a_reply_it_cannot_read(string? reply)
+	{
+		Assert.Null(ReconcileParser.TryParse(reply));
+		Assert.True(ReconcileParser.Parse(reply).IsEmpty);
+	}
+
+	[Fact]
+	public void TryParse_reads_an_empty_verdict_as_a_decision_not_a_failure()
+	{
+		// "Nothing comes off the board" is an answer: the comments were dealt with.
+		var v = ReconcileParser.TryParse("""{"withdrawn":[],"resolved":[]}""");
+
+		Assert.NotNull(v);
+		Assert.True(v!.IsEmpty);
+	}
+
+	[Fact]
+	public void TryParse_accepts_a_verdict_that_names_only_one_array()
+	{
+		var v = ReconcileParser.TryParse("""{"withdrawn":["by design"]}""");
+
+		Assert.NotNull(v);
+		Assert.Equal(["by design"], v!.Withdrawn);
+		Assert.Empty(v.Resolved);
+	}
 }

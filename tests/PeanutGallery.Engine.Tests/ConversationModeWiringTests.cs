@@ -197,6 +197,39 @@ public class ConversationModeWiringTests
         Assert.Contains("null deref", run.RenderedBodies[0]);
     }
 
+    [Theory]
+    [InlineData(true, null)]
+    [InlineData(false, "I'm afraid I can't do that")]
+    public async Task A_failed_reconciliation_leaves_the_comment_for_the_next_run_to_retry(
+        bool throws, string? unreadable)
+    {
+        // A failure removes nothing, and it must not mark the comment answered either: otherwise
+        // the author's "that is intentional" is dropped for good the first time the provider
+        // times out, and re-running the job does not bring it back (#82).
+        var config = Config(new ConversationPolicy(ConversationMode.Reconcile), "architect");
+        var failing = new CountingReviewer(OneFinding) { ThenThrow = throws, ThenReply = unreadable };
+        var existing = Plus(await ReviewedOnce(config, failing), "that is intentional");
+
+        var failed = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            config, Repo, "sha1", existing, Delta, failing));
+        Assert.Contains("null deref", failed.RenderedBodies[0]);
+
+        // The same thread on the next run: the panel comment as the failed run left it, and the
+        // human comment it did not deal with.
+        var afterFailure = new[]
+        {
+            new ExistingComment(1, failed.RenderedBodies[0], "github-actions", IsBot: true),
+            existing[1],
+        };
+        var working = new CountingReviewer(OneFinding) { ThenReply = WithdrawIt };
+
+        var retried = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            config, Repo, "sha1", afterFailure, Delta, working));
+
+        Assert.Equal(1, working.Calls); // the reconciler, and nothing else
+        Assert.Contains("**Withdrawn (author-explained):** null deref", retried.RenderedBodies[0]);
+    }
+
     [Fact]
     public async Task Reconcile_degrades_to_the_full_panel_when_comments_are_per_persona()
     {
