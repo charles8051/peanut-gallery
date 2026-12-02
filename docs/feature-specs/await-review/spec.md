@@ -6,13 +6,46 @@ type: feature-spec
 # Feature Spec: `await-review` — blocking on this push's review
 
 ## Status
-**Implemented**
+**Deprecated** (#73). Implemented, and to be deleted in a later release.
 
 | Field        | Value        |
 |--------------|--------------|
 | Author       | Charles Lee  |
 | Created      | 2026-08-25   |
-| Last Updated | 2026-08-25   |
+| Last Updated | 2026-12-02   |
+
+## Deprecation
+
+Gate on the review with the action's `commit-status: true` input and a required
+`peanut-gallery` check instead: see the README's Opt-ins and the
+[commit-status gate](../commit-status-gate/spec.md). The status carries the same
+`ReviewVerdict` this command exits on, as a check that agent harnesses, humans and
+auto-merge already watch, with no CLI install and no poll loop. Keeping both is two
+definitions of "the review is done" that can drift.
+
+| `await-review` exit | Commit status |
+|---|---|
+| `0` whole panel reported, no findings | `success` (a skip label or marker also posts `success`) |
+| `2` findings | `failure` |
+| `4` a reviewer did not report, or the panel carries none | `error` (`ReviewGate.After` maps `ReviewVerdict.Incomplete`) |
+| `4` the review job threw before posting a verdict | see below |
+| `3` timed out | `pending`, or this run has not posted yet |
+
+A job that throws leaves the status where it was at the throw. In `review-pr`
+(`Commands.cs`), `GetPullRequestAsync` and the skip and supersession checks run before
+the `ReviewGate.Reviewing` post, and `ReviewGate.After` is posted after the panel comment. A throw
+after the `pending` post leaves `pending`. A throw before it leaves the status the commit
+already had: none on a push's first run, which a required check holds on, or the earlier
+run's verdict on a same-SHA comment run. That verdict is the last completed review of the
+commit; it does not account for the conversation since.
+
+Until it is deleted the command keeps its stdout and exit codes, so existing scripts
+behave as before. It prints a one-line pointer to `commit-status` on stderr, and the CLI
+help marks it deprecated.
+
+The deletion removes the command, `GitHubClient.ListCheckRunsAsync` if nothing else
+uses it, and this spec. #65, a bug in this command's wait on a same-SHA comment turn,
+will be closed then rather than fixed. The commit-status gate is not affected by it.
 
 ## Purpose
 

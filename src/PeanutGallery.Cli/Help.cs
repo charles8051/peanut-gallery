@@ -18,7 +18,8 @@ internal static class Help
 			  plan                  Show which personas would review a repo's diff
 			  review                Run the review against real models (--dry-run for offline)
 			  review-pr             Review a GitHub PR and post per-persona comments
-			  await-review          Block until this push's review lands, then print its findings
+			  await-review          Deprecated: gate on the action's `commit-status` check instead.
+			                        Blocks until this push's review lands, then prints its findings
 			  metrics               Aggregate the per-PR run-metrics ledgers into a dogfooding report
 
 			Options:
@@ -50,7 +51,7 @@ internal static class Help
 			  peanut-gallery await-review --pr 42 --slug owner/repo      # wait for this push's review
 			  peanut-gallery metrics --slug owner/repo --since 14        # dogfooding report
 
-			await-review exit codes:
+			await-review (deprecated) exit codes:
 			  0  the whole panel reported, no findings   3  timed out waiting
 			  2  the review landed with findings         4  the review did not happen: the job
 			                                                failed, or the panel lost a reviewer

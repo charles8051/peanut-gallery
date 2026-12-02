@@ -790,7 +790,8 @@ public static class ReviewRunner
     ///
     /// <para>Total by design. A missing planner, a failed plan, or a plan that survives no
     /// guardrails all fall back to the configured panel WITHOUT pinning, so the next push retries
-    /// rather than freezing a fallback. Reviewing with nobody would render as a clean review, so
+    /// rather than freezing a fallback - in seedAndAuto too, where the seed alone is not a plan
+    /// (<see cref="PanelResolution.Settle"/>). Reviewing with nobody would render as a clean review, so
     /// it is never an outcome.</para>
     /// </summary>
     private static async Task<(IReadOnlyList<Persona> Panel, PinnedPanel? Pin)> ResolvePanelAsync(
@@ -863,17 +864,17 @@ public static class ReviewRunner
 
         // Capped at the same bound PanelCodec.Extract clamps to on read, so the panel that reviews
         // this turn is the panel that survives the pin on every turn after it.
-        var merged = PanelResolution.Merge(seed, generated, PanelFence.MaxPersonas);
-        if (merged.Count == 0)
+        var planned = PanelResolution.Settle(configured, seed, generated, PanelFence.MaxPersonas);
+        if (!planned.Pin)
         {
-            // Deliberately unpinned: a fallback is not a decision worth freezing for the PR's life.
-            log?.Invoke("[panel] no panel could be planned; falling back to the configured panel");
-            return (configured, null);
+            log?.Invoke("[panel] no panel could be planned; reviewing with the configured panel, unpinned, " +
+                "so the next run plans again");
+            return (planned.Panel, null);
         }
 
-        log?.Invoke($"[panel] pinning {merged.Count} reviewer(s) at {Sha.Short(req.HeadSha)}: " +
-            $"{string.Join(", ", merged.Select(p => p.Id))}");
-        return (merged, new PinnedPanel(merged, mode, req.HeadSha, req.Config.Orchestrator?.ToString()));
+        log?.Invoke($"[panel] pinning {planned.Panel.Count} reviewer(s) at {Sha.Short(req.HeadSha)}: " +
+            $"{string.Join(", ", planned.Panel.Select(p => p.Id))}");
+        return (planned.Panel, new PinnedPanel(planned.Panel, mode, req.HeadSha, req.Config.Orchestrator?.ToString()));
     }
 
     /// <summary>

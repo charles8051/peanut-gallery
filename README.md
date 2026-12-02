@@ -72,8 +72,9 @@ jobs:
 Cost, not correctness: since v0.1.1 the action refuses a bot comment and skips a comment
 on a plain issue on its own. Worth adding on a busy repository.
 
-**Hold auto-merge until the review is clean.** Auto-merge does not read comments. Turn on
-the commit status and make it a required check:
+**Gate on the review.** Turn on the commit status and make it a required check. This is
+the way to gate on the review: auto-merge, which never reads comments, holds until it is
+clean.
 
 ```yaml
 permissions:
@@ -90,10 +91,17 @@ concurrency:
 ```
 
 Then add `peanut-gallery` to the branch's required status checks. It is `pending` while the
-panel reviews, `failure` while findings are open, and `success` only when the whole panel
-has reported the head commit with nothing on the board. A finding withdrawn in the PR
-conversation clears it too, if the comment trigger above is on. Needs the default
-`"comment": "panel"`. Details: [commit-status gate](docs/feature-specs/commit-status-gate/spec.md).
+panel reviews, `failure` while findings are open, `error` when a reviewer did not report,
+and `success` when the whole panel has reported the head commit with nothing on the board.
+A skip label or marker also posts `success`, so green means "may merge", not "was
+reviewed". A finding withdrawn in the PR conversation clears it too, if the comment
+trigger above is on. Needs the default `"comment": "panel"`. Details:
+[commit-status gate](docs/feature-specs/commit-status-gate/spec.md).
+
+Branch protection does the waiting. A comment that re-runs the panel on the same commit
+leaves the earlier verdict standing until that run posts `pending`. A script or agent that
+must block until the review lands can keep using `peanut-gallery await-review`, which is
+deprecated in favour of this status but works until it is removed in a later release.
 
 The concurrency group runs one review per PR at a time. Without it, an older run can finish
 after a newer one started and overwrite the newer run's status.
