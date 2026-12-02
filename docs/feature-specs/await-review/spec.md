@@ -25,10 +25,10 @@ definitions of "the review is done" that can drift.
 
 | `await-review` exit | Commit status |
 |---|---|
-| `0` whole panel reported, no findings | `success` |
+| `0` whole panel reported, no findings | `success` (a skip label or marker also posts `success`) |
 | `2` findings | `failure` |
 | `4` a reviewer did not report, or the panel carries none | `error` (`ReviewGate.After` maps `ReviewVerdict.Incomplete`) |
-| `4` the review job threw before posting a verdict | stays `pending`, which holds a required check |
+| `4` the review job threw before posting a verdict | `pending` if it had posted `pending`, otherwise none; a required check holds either way |
 | `3` timed out | `pending`, or not posted yet; a required check holds either way |
 
 Until it is deleted the command keeps its stdout and exit codes, so existing scripts

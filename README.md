@@ -93,15 +93,27 @@ concurrency:
 
 Then add `peanut-gallery` to the branch's required status checks. It is `pending` while the
 panel reviews, `failure` while findings are open, `error` when a reviewer did not report,
-and `success` only when the whole panel has reported the head commit with nothing on the
-board. A finding withdrawn in the PR conversation clears it too, if the comment trigger
-above is on. Needs the default `"comment": "panel"`. Details:
+and `success` when the whole panel has reported the head commit with nothing on the board.
+A skip label or marker also posts `success`, so green means "may merge", not "was
+reviewed". A finding withdrawn in the PR conversation clears it too, if the comment
+trigger above is on. Needs the default `"comment": "panel"`. Details:
 [commit-status gate](docs/feature-specs/commit-status-gate/spec.md).
 
-To block on it from a script or an agent, watch the checks with
-`gh pr checks <n> --watch --required`. Right after a push it can report that no checks
-exist yet, before the run has posted `pending`; run it again. The CLI's `await-review` is
-deprecated in favour of this status and will be removed in a later release.
+To block on the review from a script or an agent, wait for this context on the head commit
+to appear and leave `pending`, then read the panel comment for the findings. A missing
+status means the run has not started yet, so it keeps waiting:
+
+```sh
+sha=$(gh pr view <n> --json headRefOid -q .headRefOid)
+until s=$(gh api "repos/<owner>/<repo>/commits/$sha/statuses" \
+      --jq '[.[] | select(.context == "peanut-gallery")][0].state // ""') \
+    && [ -n "$s" ] && [ "$s" != pending ]; do sleep 20; done
+echo "$s"   # success, failure or error
+```
+
+`gh pr checks --watch` is not a substitute: it waits on every check as a group, and can
+finish before `peanut-gallery` has appeared. The CLI's `await-review` is deprecated in
+favour of this status and will be removed in a later release.
 
 The concurrency group runs one review per PR at a time. Without it, an older run can finish
 after a newer one started and overwrite the newer run's status.
