@@ -70,12 +70,15 @@ public static class MetricsReport
 	/// before author verdicts were recorded. The window is almost always mixed, so this is stated in
 	/// the output: without it a reader has no way to know the agreement figure was computed over a
 	/// fraction of the runs it appears to summarise.</param>
+	/// <param name="Cap">How often, and how much, the diff filter and byte budget trimmed the PRs in
+	/// the window (#35). Null when no run in the window recorded a trim.</param>
 	public sealed record Report(
 		int Runs, int PersonaReviews, int Failures,
 		IReadOnlyList<Row> ByModel, IReadOnlyList<Row> ByPersona,
 		IReadOnlyDictionary<string, int> FailureClasses,
 		IReadOnlyDictionary<PrRef, Trajectory>? Trajectories = null,
-		int Resolved = 0, int Withdrawn = 0, int PreVerdictReviews = 0)
+		int Resolved = 0, int Withdrawn = 0, int PreVerdictReviews = 0,
+		DiffCap? Cap = null)
 	{
 		public double FailureRate => PersonaReviews == 0 ? 0 : (double)Failures / PersonaReviews;
 
@@ -106,6 +109,41 @@ public static class MetricsReport
 				.OrderByDescending(kv => kv.Value.RepeatRaiseTurns)
 				.ThenByDescending(kv => kv.Value.RepeatShare)
 				.ToList();
+	}
+
+	/// <summary>
+	/// The diff cap across the window, over the runs that recorded a <see cref="DiffTrim"/> only.
+	/// Counted per run, and each run measures the PR's whole diff at its head, so a PR pushed ten
+	/// times counts ten times; <paramref name="CutPrs"/> asks the same question per PR.
+	/// </summary>
+	/// <param name="Recorded">Runs that recorded a trim; the denominator of everything else here.</param>
+	/// <param name="Cut">Runs whose diff the byte budget cut.</param>
+	/// <param name="CutPrs">Distinct PRs with at least one such run.</param>
+	/// <param name="Dropped">Runs where the relevance filter dropped at least one file.</param>
+	/// <param name="P95CutBytes">p95 of bytes cut, over the runs the budget cut (0 when none).</param>
+	public sealed record DiffCap(int Recorded, int Cut, int CutPrs, int Dropped, long P95CutBytes)
+	{
+		public double CutRate => Recorded == 0 ? 0 : (double)Cut / Recorded;
+
+		public static DiffCap? From(IReadOnlyList<RunMetrics> runs)
+		{
+			var trims = runs
+				.Where(r => r.Context.Trim is not null)
+				.Select(r => (Pr: new PrRef(r.Context.Repo, r.Context.Pr), Trim: r.Context.Trim!))
+				.ToList();
+			if (trims.Count == 0)
+			{
+				return null;
+			}
+
+			var cut = trims.Where(x => x.Trim.HitBudget).ToList();
+			return new DiffCap(
+				trims.Count,
+				cut.Count,
+				cut.Select(x => x.Pr).Distinct().Count(),
+				trims.Count(x => x.Trim.Dropped > 0),
+				Percentile(cut.Select(x => (long)x.Trim.CutBytes).OrderBy(b => b).ToList(), 0.95));
+		}
 	}
 
 	/// <summary>One persona-review, paired with whether its RUN recorded author verdicts. The pairing
@@ -141,7 +179,8 @@ public static class MetricsReport
 			personas.Count(x => x.P.Failure != FailureClass.None),
 			byModel, byPersona, classes, Trajectory.ByPr(runs),
 			recorded.Sum(x => x.P.Resolved), recorded.Sum(x => x.P.Withdrawn),
-			personas.Count - recorded.Count);
+			personas.Count - recorded.Count,
+			DiffCap.From(runs));
 	}
 
 	private static Row RowFor(IGrouping<string, Reviewed> g)
@@ -278,6 +317,31 @@ public static class MetricsReport
 		}
 	}
 
+	/// <summary>Whether the byte budget trims often enough, and by enough, to want chunking behind
+	/// it (#35). Silent when no run in the window recorded a trim, as with older ledgers.</summary>
+	private static void AppendDiffCap(StringBuilder sb, Report r)
+	{
+		if (r.Cap is not { } cap)
+		{
+			return;
+		}
+
+		sb.Append("\nDiff cap: budget cut ").Append(cap.Cut).Append(" of ").Append(cap.Recorded)
+			.Append(" recorded run(s) (").Append(Pct(cap.CutRate)).Append(", ").Append(cap.CutPrs)
+			.Append(" PR(s))");
+		if (cap.Cut > 0)
+		{
+			sb.Append(", p95 cut ").Append(Kb(cap.P95CutBytes));
+		}
+
+		sb.Append("; filter dropped files on ").Append(cap.Dropped).Append(" run(s)\n");
+		if (cap.Recorded < r.Runs)
+		{
+			// Not "predate the field": a run whose diff did not resolve has no trim either.
+			sb.Append("  ").Append(r.Runs - cap.Recorded).Append(" run(s) did not record a trim and are not counted\n");
+		}
+	}
+
 	/// <summary>A plain-text report for the CLI / a tracking-issue comment.</summary>
 	public static string Render(Report r)
 	{
@@ -295,6 +359,7 @@ public static class MetricsReport
 		}
 
 		AppendAuthorVerdicts(sb, r);
+		AppendDiffCap(sb, r);
 		AppendTrajectories(sb, r);
 		AppendRows(sb, "By model", r.ByModel);
 		AppendRows(sb, "By persona/lens", r.ByPersona);
@@ -347,6 +412,8 @@ public static class MetricsReport
 	}
 
 	private static string Pct(double v) => $"{v * 100:0.#}%";
+
+	private static string Kb(long bytes) => $"{bytes / 1024.0:0.#} KB";
 
 	private static string Secs(long ms) => $"{ms / 1000.0:0.#}";
 
