@@ -74,7 +74,7 @@ on a plain issue on its own. Worth adding on a busy repository.
 
 **Gate on the review.** Turn on the commit status and make it a required check. This is
 the way to gate on the review: auto-merge, which never reads comments, holds until it is
-clean, and anything that already watches PR checks sees the verdict.
+clean.
 
 ```yaml
 permissions:
@@ -98,8 +98,9 @@ reviewed". A finding withdrawn in the PR conversation clears it too, if the comm
 trigger above is on. Needs the default `"comment": "panel"`. Details:
 [commit-status gate](docs/feature-specs/commit-status-gate/spec.md).
 
-Branch protection, or whatever already watches the PR's checks, does the waiting. The
-CLI's `await-review` is deprecated in favour of this status and will be removed in a later
+Branch protection does the waiting. A comment that re-runs the panel on the same commit
+leaves the earlier verdict standing until that run posts `pending`. The CLI's
+`await-review` is deprecated in favour of this status and will be removed in a later
 release.
 
 The concurrency group runs one review per PR at a time. Without it, an older run can finish

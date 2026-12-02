@@ -36,8 +36,8 @@ A job that throws leaves the status where it was at the throw. In `review-pr`
 the `ReviewGate.Reviewing` post, and `ReviewGate.After` is posted after the panel comment. A throw
 after the `pending` post leaves `pending`. A throw before it leaves the status the commit
 already had: none on a push's first run, which a required check holds on, or the earlier
-run's verdict on a same-SHA comment run. That earlier verdict is the last completed review
-of the commit, so it is still a true answer about that commit.
+run's verdict on a same-SHA comment run. That verdict is the last completed review of the
+commit; it does not account for the conversation since.
 
 Until it is deleted the command keeps its stdout and exit codes, so existing scripts
 behave as before. It prints a one-line pointer to `commit-status` on stderr, and the CLI
