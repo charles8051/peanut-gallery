@@ -104,7 +104,7 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 		string? headerPath = null;
 		string? newPath = null;
 		string? oldPath = null;
-		string? renameTo = null;
+		string? destinationPath = null;
 		var inHunk = false;
 		var added = 0;
 		var removed = 0;
@@ -116,7 +116,7 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 			// The "diff --git" header is the last resort: git leaves spaces in it unquoted, so it is
 			// ambiguous for a renamed path with a space. The marker and rename lines carry the whole
 			// path (#97).
-			var path = newPath ?? renameTo ?? oldPath ?? headerPath;
+			var path = newPath ?? destinationPath ?? oldPath ?? headerPath;
 			if (path is not null && segment is not null)
 			{
 				files.Add(new DiffFile(
@@ -136,7 +136,7 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 				headerPath = ParseGitHeaderPath(line);
 				newPath = null;
 				oldPath = null;
-				renameTo = null;
+				destinationPath = null;
 				inHunk = false;
 				added = 0;
 				removed = 0;
@@ -172,12 +172,12 @@ public sealed record Diff(string Raw, IReadOnlyList<DiffFile> Files)
 			else if (!inHunk && line.StartsWith("rename to ", StringComparison.Ordinal))
 			{
 				rename = true;
-				renameTo = Unquote(line["rename to ".Length..]);
+				destinationPath = Unquote(line["rename to ".Length..]);
 			}
 			else if (!inHunk && line.StartsWith("copy to ", StringComparison.Ordinal))
 			{
 				// A pure copy, like a pure rename, has no marker lines to read the path from.
-				renameTo = Unquote(line["copy to ".Length..]);
+				destinationPath = Unquote(line["copy to ".Length..]);
 			}
 			else if (line.StartsWith("Binary files ", StringComparison.Ordinal)
 				|| line.StartsWith("GIT binary patch", StringComparison.Ordinal))
