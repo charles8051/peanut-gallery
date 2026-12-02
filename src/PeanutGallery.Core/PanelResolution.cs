@@ -20,6 +20,11 @@ public enum PanelSource
 /// <param name="Panel">Empty when <see cref="Source"/> is <see cref="PanelSource.NeedsGeneration"/>.</param>
 public sealed record PanelDecision(PanelSource Source, IReadOnlyList<Persona> Panel);
 
+/// <summary>The panel a planning turn reviews with, and whether it is worth freezing.</summary>
+/// <param name="Pin">False when nothing generated made it onto the panel: the caller reviews with
+/// <paramref name="Panel"/> this turn and leaves the PR unpinned, so the next run plans again.</param>
+public sealed record PlannedPanel(IReadOnlyList<Persona> Panel, bool Pin);
+
 /// <summary>
 /// Decides which panel reviews this turn. The whole of auto mode's correctness lives here: a
 /// dynamic panel must be generated at most ONCE per PR, and every later turn must get exactly the
@@ -49,6 +54,42 @@ public static class PanelResolution
 		}
 
 		return new PanelDecision(PanelSource.NeedsGeneration, []);
+	}
+
+	/// <summary>
+	/// Settle a <see cref="PanelSource.NeedsGeneration"/> turn once the orchestrator has answered
+	/// (or failed, which arrives here as an empty <paramref name="generated"/>).
+	///
+	/// <para>Only a panel the orchestrator actually added to is pinned. A pin is what stops the
+	/// orchestrator ever running again on this PR, and the seed alone is not a plan: it is the
+	/// configured panel, which a fallback reviews with anyway. Pinning it would freeze seedAndAuto
+	/// as fixed-for-life on exactly the PRs that open small and grow (#19), where auto mode in the
+	/// same position retries. Asking "did generation contribute?" rather than "is the merged panel
+	/// non-empty?" is what makes the two modes agree - in auto the seed is empty, so the two
+	/// questions coincide.</para>
+	///
+	/// <para>The retry this leaves open is unbounded on purpose. It costs one orchestrator call per
+	/// run - the call auto mode has always retried - and the planner already skips it when there
+	/// is no diff to plan from or the seed fills the cap. The PR it is for may only grow code many
+	/// pushes in, so a small attempt count would cut off the case it exists for, and any bound
+	/// needs retry state persisted in the PR comment: machinery out of proportion to one call.</para>
+	/// </summary>
+	public static PlannedPanel Settle(
+		IReadOnlyList<Persona> configured, IReadOnlyList<Persona> seed, IReadOnlyList<Persona> generated,
+		int cap = PanelFence.MaxPersonas)
+	{
+		var merged = Merge(seed, generated, cap);
+		var seedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var p in seed)
+		{
+			seedIds.Add(p.Id);
+		}
+
+		// Merge keeps every distinct seed id, so anything beyond them is a generated persona that
+		// survived the cap. A seed that already fills the cap therefore never pins either.
+		return merged.Count > seedIds.Count
+			? new PlannedPanel(merged, Pin: true)
+			: new PlannedPanel(configured, Pin: false);
 	}
 
 	/// <summary>
