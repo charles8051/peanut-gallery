@@ -261,7 +261,9 @@ state from a neighbour's. Coexistence wins: it is the case in use, and every enr
 - **A panel planned this run starts every persona on turn one**, even where an id repeats one from an earlier
   panel. A newly planned panel is a new set of reviewers, so none is credited with an earlier review. Each one
   also reviews and writes a comment, which carries the new pin; an unchanged persona would write none and the
-  next run would plan again.
+  next run would plan again. The cost: a reviewer kept from an earlier unpinned run (a seed persona after the
+  planner failed once) whose new first review then fails carries none of its earlier findings. It is named as
+  not reported and the review counts as incomplete, so nothing reads as clean.
 - **Under a reused pin, a persona's own comment supplies its session only if it carries that same pin.** A
   run that stopped part-way through a new panel leaves the unpublished personas' comments from the earlier
   panel, and their sessions must not count. Pins are compared decoded and re-encoded, because two can share a
