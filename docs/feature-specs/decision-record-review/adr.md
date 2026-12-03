@@ -218,11 +218,13 @@ feature's `spec.md`, not its `adr.md`, so the record reviewer never saw them.
 The rule. An open question in the diff of a decision record or a spec is a finding only when the reviewer does one of
 these:
 
-- **Answers it**, naming the evidence: code, another decision, or a measurement in the repository, quoted.
+- **Answers it**, naming the evidence: code, another decision, or a measurement in the diff or the context shown
+  with it, quoted.
 - **Sharpens it** into a question with an observable answer, naming what would settle it.
-- **Shows it is already answered** elsewhere in the repository, quoting where.
+- **Shows it is already answered** in the diff or the context shown with it, quoting where.
 
-An answer without evidence is not a finding. An alternative offered as an answer meets D4's first rule: it names the
+An answer without evidence is not a finding. The reviewer sees only the diff and the context shown with it, so an answer that exists only in an
+unchanged file is out of its reach. An alternative offered as an answer meets D4's first rule: it names the
 condition under which it wins. In a spec, the reviewer reviews only the open questions section. The rest of a spec is
 a living document and stays with the code panel.
 
