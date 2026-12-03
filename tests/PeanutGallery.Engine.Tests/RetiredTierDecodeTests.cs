@@ -72,4 +72,13 @@ public class RetiredTierDecodeTests
         Assert.DoesNotContain("\"agent\"", once);
         Assert.Contains("\"tier\": \"diff\"", once);
     }
+
+    [Fact]
+    public void Serializing_an_agent_persona_writes_diff()
+    {
+        var persona = new Persona("c", "c", "c", ReviewTier.Agent, new ModelRef("openrouter", "m"), null, "p");
+        var json = ConfigCodec.Serialize(persona);
+        Assert.Contains("\"tier\": \"diff\"", json);
+        Assert.DoesNotContain("agent", json, System.StringComparison.OrdinalIgnoreCase);
+    }
 }

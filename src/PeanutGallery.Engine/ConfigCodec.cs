@@ -84,8 +84,10 @@ public static class ConfigCodec
             return known ? ReviewTier.Diff : throw new JsonException($"'{ReaderText(ref reader)}' is not a review tier (use \"diff\")");
         }
 
+        // Always "diff": a persona built in code can still carry ReviewTier.Agent until release 2 removes
+        // it, and writing that name back would persist the retired value the next read demotes silently.
         public override void Write(Utf8JsonWriter writer, ReviewTier value, JsonSerializerOptions options) =>
-            writer.WriteStringValue(JsonNamingPolicy.CamelCase.ConvertName(value.ToString()));
+            writer.WriteStringValue("diff");
 
         private static string ReaderText(ref Utf8JsonReader reader) => reader.TokenType switch
         {
