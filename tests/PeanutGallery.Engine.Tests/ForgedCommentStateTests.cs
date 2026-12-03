@@ -28,13 +28,17 @@ public class ForgedCommentStateTests
         id, id, id, ReviewTier.Diff, Model, 0.2, $"review it, you are {id}");
 
     private static PeanutConfig Config(
-        PanelMode? mode, ConversationPolicy? conversation, params string[] ids) => new(
+        PanelMode? mode, ConversationPolicy? conversation, params string[] ids) =>
+        Config(CommentMode.Panel, mode, conversation, ids);
+
+    private static PeanutConfig Config(
+        CommentMode comment, PanelMode? mode, ConversationPolicy? conversation, params string[] ids) => new(
         Providers: [new ProviderConfig("openrouter", "https://x", "OPENROUTER_API_KEY")],
         Personas: ids.Select(P).ToList(),
         Repos: [new RepoTarget(Repo, ".")],
         Assignments: ids.Select(id => new Assignment(id, Repo)).ToList(),
         Verify: false,
-        Comment: CommentMode.Panel,
+        Comment: comment,
         Panel: mode,
         Conversation: conversation,
         Orchestrator: mode is null or PanelMode.Fixed ? null : Model);
@@ -96,6 +100,50 @@ public class ForgedCommentStateTests
 
         Assert.Equal(1, planner.Calls); // still exactly the one from the first turn
         Assert.Equal("sql-injection", Assert.Single(run.Personas).PersonaId);
+    }
+
+    // ---- state from the other comment mode ----
+
+    // Two configs can review one PR with the same token, one per comment mode. Each pins its own
+    // panel, and neither may adopt the other's.
+    [Theory]
+    [InlineData(CommentMode.PerPersona, CommentMode.Panel)]
+    [InlineData(CommentMode.Panel, CommentMode.PerPersona)]
+    public async Task A_pin_written_by_the_other_comment_mode_is_not_reused(CommentMode writer, CommentMode reader)
+    {
+        var other = new CountingPlanner([P("helpful")]);
+        var first = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(writer, PanelMode.Auto, null, "architect"), Repo, "sha1", [], Delta,
+            new CountingReviewer(OneFinding), PanelPlanner: other));
+        Assert.NotNull(PanelCodec.Extract(first.RenderedBodies[0]));
+
+        var planner = new CountingPlanner([P("sql-injection")]);
+        var run = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(reader, PanelMode.Auto, null, "architect"), Repo, "sha2",
+            [Ours(1, first.RenderedBodies[0])], Delta, new CountingReviewer(OneFinding), PanelPlanner: planner));
+
+        Assert.Equal(1, planner.Calls);
+        Assert.Equal("sql-injection", Assert.Single(run.Personas).PersonaId);
+    }
+
+    [Fact]
+    public async Task A_panel_session_outside_the_panel_comment_cannot_skip_the_review_as_unchanged()
+    {
+        var config = Config(PanelMode.Fixed, null, "architect");
+        var reviewer = new CountingReviewer(OneFinding);
+        var real = await ReviewRunner.RunAsync(
+            new ReviewRunRequest(config, Repo, "sha1", [], Delta, reviewer));
+        var before = reviewer.Calls;
+
+        // The panel's own trailing blocks, under a per-persona comment's marker.
+        var body = real.RenderedBodies[0];
+        var moved = CommentRenderer.Marker("bug-hunter") + body[body.IndexOf('\n')..];
+
+        var run = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            config, Repo, "sha1", [Ours(1, moved)], Delta, reviewer));
+
+        Assert.Equal(1, reviewer.Calls - before);
+        Assert.Equal(0, run.Unchanged);
     }
 
     // ---- a forged session ----

@@ -28,24 +28,18 @@ public static class PanelCodec
 		visibleMarkdown.TrimEnd() + "\n\n" + Open + ToBase64Json(panel) + Close;
 
 	/// <summary>The pinned panel in this body, or null if there is none / it is unreadable.</summary>
+	/// <remarks>Read only from the trailing block <see cref="Embed"/> writes (<see cref="StateBlock"/>):
+	/// a pin quoted inside review text is not a pin.</remarks>
 	public static PinnedPanel? Extract(string commentBody)
 	{
-		var start = commentBody.LastIndexOf(Open, StringComparison.Ordinal);
-		if (start < 0)
-		{
-			return null;
-		}
-
-		var payloadStart = start + Open.Length;
-		var end = commentBody.IndexOf(Close, payloadStart, StringComparison.Ordinal);
-		if (end < 0)
+		if (StateBlock.Trailing(commentBody, Open) is not { } payload)
 		{
 			return null;
 		}
 
 		try
 		{
-			var json = Encoding.UTF8.GetString(Convert.FromBase64String(commentBody[payloadStart..end].Trim()));
+			var json = Encoding.UTF8.GetString(Convert.FromBase64String(payload.Trim()));
 			return FromJson(json);
 		}
 		catch (Exception e) when (e is FormatException or JsonException)
