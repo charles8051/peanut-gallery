@@ -29,3 +29,6 @@ Decisions that belong to a single feature live with that feature instead, under
   trust boundary: operator text takes the system message, everything derived from
   the reviewed change takes the user turn, and a delimiter is not a substitute.
   **Accepted.**
+- [Retire the agent review tier](retire-agent-tier.md) (numbered at merge) — one review tier:
+  no persona gets repository tools, and context beyond the diff is attached by the core.
+  Supersedes `decision-record-review-adr/D6`. **Proposed.**

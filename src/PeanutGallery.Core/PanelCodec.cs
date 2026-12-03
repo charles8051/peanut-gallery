@@ -27,25 +27,27 @@ public static class PanelCodec
 	public static string Embed(string visibleMarkdown, PinnedPanel panel) =>
 		visibleMarkdown.TrimEnd() + "\n\n" + Open + ToBase64Json(panel) + Close;
 
+	/// <summary>
+	/// True when this body's trailing pin is <paramref name="panel"/>. Both are compared as decoded
+	/// and re-encoded, so a pin written before a format migration still matches its migrated self.
+	/// Two pins can share a head SHA, so the SHA alone does not tell one panel from the next.
+	/// </summary>
+	public static bool Carries(string commentBody, PinnedPanel panel) =>
+		Extract(commentBody) is { } carried && ToBase64Json(carried) == ToBase64Json(panel);
+
 	/// <summary>The pinned panel in this body, or null if there is none / it is unreadable.</summary>
+	/// <remarks>Read only from the trailing block <see cref="Embed"/> writes (<see cref="StateBlock"/>):
+	/// a pin quoted inside review text is not a pin.</remarks>
 	public static PinnedPanel? Extract(string commentBody)
 	{
-		var start = commentBody.LastIndexOf(Open, StringComparison.Ordinal);
-		if (start < 0)
-		{
-			return null;
-		}
-
-		var payloadStart = start + Open.Length;
-		var end = commentBody.IndexOf(Close, payloadStart, StringComparison.Ordinal);
-		if (end < 0)
+		if (StateBlock.Trailing(commentBody, Open) is not { } payload)
 		{
 			return null;
 		}
 
 		try
 		{
-			var json = Encoding.UTF8.GetString(Convert.FromBase64String(commentBody[payloadStart..end].Trim()));
+			var json = Encoding.UTF8.GetString(Convert.FromBase64String(payload.Trim()));
 			return FromJson(json);
 		}
 		catch (Exception e) when (e is FormatException or JsonException)
