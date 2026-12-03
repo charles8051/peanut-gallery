@@ -81,3 +81,17 @@ the generic fallback (content → `systemPrompt`).
 The importer has two mappers — a Claude-subagent parser and a generic markdown mapper —
 both feeding the same confirm-in-editor flow. Other formats (OpenAI custom GPT/Assistants)
 can be added later behind the same flow without changing the model.
+
+---
+
+## Decision 4 — Load every persona found in the user's home directory at startup
+
+### Rationale
+
+On startup the desktop shell scans `~/.claude/agents/` and every other agent folder under
+`$HOME` and adds each persona it finds to the panel. This removes the import step. The panel
+has room for them: `PanelFence.MaxPersonas` is 8, so a typical user's agents all fit.
+
+### Consequence
+
+Personas appear without any action from the user.

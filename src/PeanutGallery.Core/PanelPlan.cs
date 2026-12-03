@@ -105,7 +105,7 @@ public static class PanelPlanParser
 /// </summary>
 public static class PanelFence
 {
-	/// <summary>Panel size bounds. Cost and comment-spam both scale with panel size.</summary>
+	/// <summary>Panel size bounds. Cost and comment volume both scale with panel size.</summary>
 	public const int MaxPersonas = 4;
 
 	/// <summary>
