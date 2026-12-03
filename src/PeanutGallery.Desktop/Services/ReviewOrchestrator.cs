@@ -61,7 +61,14 @@ public static class ReviewOrchestrator
         }
         else
         {
-            config = ConfigCodec.Parse(json);
+            IReadOnlyList<string> agentTier;
+            (config, agentTier) = ConfigCodec.Decode(json);
+
+            // The CLI's counterpart line: a persona that set the retired agent tier is named.
+            if (TierRetirement.Notice(agentTier) is { } tierNotice)
+            {
+                log?.Invoke(tierNotice);
+            }
         }
 
         // The CLI's counterpart line (Commands.LoadConfig): a persona sampling at a temperature

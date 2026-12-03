@@ -227,9 +227,10 @@ public class PanelModeTests
     }
 
     [Fact]
-    public async Task A_configured_persona_in_a_pin_keeps_the_tier_the_operator_chose()
+    public async Task A_configured_agent_tier_persona_in_a_pin_reviews_at_the_diff_tier()
     {
-        // seedAndAuto pins the seed too; demoting it would silently override an explicit choice.
+        // The agent tier is retired: a seed pinned while it was live reads back as diff, so the
+        // operator's old choice no longer grants repo tools.
         var agentSeed = new Persona(
             "contrarian", "The Contrarian", "contrarian", ReviewTier.Agent, Model, 0.8, "argue");
         var config = new PeanutConfig(
@@ -252,7 +253,7 @@ public class PanelModeTests
                 PanelPlanner: new CountingPlanner([])));
 
         Assert.Equal("contrarian", Assert.Single(result.Personas).PersonaId);
-        Assert.Equal(ReviewTier.Agent, spy.LastTier); // the operator's choice survives
+        Assert.Equal(ReviewTier.Diff, spy.LastTier);
     }
 
     [Fact]

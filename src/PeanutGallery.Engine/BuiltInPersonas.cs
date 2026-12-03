@@ -4,9 +4,9 @@ using PeanutGallery.Core;
 namespace PeanutGallery.Engine;
 
 /// <summary>
-/// The personas that ship with the tool (the built-in scope). Three archetypes, all on
-/// <see cref="KnownModels.Default"/>; the first two (diff-tier) are also the
-/// <see cref="DefaultPanel"/> fallback. Single source of truth so the library screen, the
+/// The personas that ship with the tool (the built-in scope). Three archetypes, all diff-tier
+/// on <see cref="KnownModels.Default"/>; the first two are also the <see cref="DefaultPanel"/>
+/// fallback. Single source of truth so the library screen, the
 /// default panel, and any scaffold agree.
 ///
 /// <para>One model for all three, rather than a model picked per archetype. A per-persona pick
@@ -47,7 +47,7 @@ public static class BuiltInPersonas
         Id: "contrarian",
         Name: "The Contrarian",
         Lens: "contrarian",
-        Tier: ReviewTier.Agent,
+        Tier: ReviewTier.Diff,
         Model: KnownModels.Default,
         Temperature: 0.8,
         SystemPrompt: "You are a divergent contrarian. Argue whether this change is worth "
@@ -57,6 +57,10 @@ public static class BuiltInPersonas
     /// <summary>All built-in personas, in display order.</summary>
     public static IReadOnlyList<Persona> All { get; } = [Architect, BugHunter, Contrarian];
 
-    /// <summary>The default review panel: the two diff-tier archetypes (contrarian is agent-tier).</summary>
+    /// <summary>
+    /// The default review panel: the architect and the bug hunter. The contrarian was left out
+    /// when it was the only agent-tier built-in; it is diff-tier now, and whether it joins the
+    /// default panel is an open choice rather than a tier constraint.
+    /// </summary>
     public static IReadOnlyList<Persona> DefaultReviewers { get; } = [Architect, BugHunter];
 }

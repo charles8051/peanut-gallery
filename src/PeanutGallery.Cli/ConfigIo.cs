@@ -10,7 +10,10 @@ namespace PeanutGallery.Cli;
 /// </summary>
 internal static class ConfigIo
 {
-	public static PeanutConfig Load(string path)
+	public static PeanutConfig Load(string path) => LoadDecoded(path).Config;
+
+	/// <summary>The config at <paramref name="path"/> and the personas in it that set the retired agent tier.</summary>
+	public static (PeanutConfig Config, IReadOnlyList<string> AgentTierPersonaIds) LoadDecoded(string path)
 	{
 		string text;
 		try
@@ -24,7 +27,7 @@ internal static class ConfigIo
 
 		try
 		{
-			return ConfigCodec.Parse(text);
+			return ConfigCodec.Decode(text);
 		}
 		catch (ConfigFormatException e)
 		{

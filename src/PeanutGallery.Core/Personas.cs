@@ -6,10 +6,10 @@ namespace PeanutGallery.Core;
 /// How a persona consumes the change under review.
 /// <para><see cref="Diff"/> personas (architect, bug-hunter) see the diff plus a
 /// little surrounding context in a single model call - no tools, fast and cheap.</para>
-/// <para><see cref="Agent"/> personas (the divergent contrarian, whole-codebase
-/// architecture) need to explore the repo with read-only tools and so run an
-/// agentic tool loop in the shell. The core only records the intent; the shell
-/// decides how to honour it.</para>
+/// <para><see cref="Agent"/> is retired: no decoder produces it any more, and a config
+/// that says <c>"agent"</c> reviews at <see cref="Diff"/> with a warning
+/// (<see cref="TierRetirement"/>). Its tool loop stays in the shell until the value is
+/// removed.</para>
 /// </summary>
 public enum ReviewTier
 {
