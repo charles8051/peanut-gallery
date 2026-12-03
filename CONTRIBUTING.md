@@ -43,6 +43,9 @@ dotnet run --project src/PeanutGallery.Cli -- <command>   # e.g. init, validate,
 - Feature work → `docs/feature-specs/<slug>/spec.md` (+ optional `adr.md`).
 - Cross-cutting decisions → numbered `docs/adr/NNNN-<slug>.md` (number assigned at merge).
 - Every new doc gets a row in [`docs/INDEX.md`](docs/INDEX.md).
+- A decision record (`docs/adr/**`, or an `adr.md` under `docs/feature-specs/` or `docs/service-specs/`) always goes
+  through a pull request, even when the change is docs only. The record reviewer
+  ([`record-review.yml`](.github/workflows/record-review.yml)) runs only there.
 - Work is tracked as GitHub Issues. `BACKLOG.md` is a pointer to that, not a place to add items.
 - A review-quality change needs both panel review and an A/B. Review finds defects; an A/B finds effects; neither substitutes for the other. The template's Measurement checklist covers the A/B.
 

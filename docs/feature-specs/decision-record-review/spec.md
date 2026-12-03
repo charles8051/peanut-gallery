@@ -8,7 +8,7 @@ relations:
 # Feature Spec: Decision record review
 
 ## Status
-**Draft**
+**Draft.** Phase 1's config and workflow are in place; its cost reading and pre-enable test are open.
 
 | Field        | Value       |
 |--------------|-------------|
@@ -40,16 +40,16 @@ Each phase ships on its own and gates the next.
 
 ### Phase 1: Record config and workflow (no code)
 
-- [ ] Decision records in this repository go through pull requests ([[decision-record-review-adr/D1]]).
-- [ ] `.github/peanut-gallery-records.json` holds the record panel ([[decision-record-review-adr/D2]]):
-      `panel: fixed`, `comment: perPersona`, one agent-tier persona with id `record-reviewer`.
-- [ ] The persona's `systemPrompt` carries the record rules from [[decision-record-review-adr/D4]], including the
+- [x] Decision records in this repository go through pull requests ([[decision-record-review-adr/D1]]).
+- [x] `.github/peanut-gallery-records.json` holds the record panel ([[decision-record-review-adr/D2]]):
+      `panel: fixed`, `comment: perPersona`, one diff-tier persona with id `record_reviewer`.
+- [x] The persona's `systemPrompt` carries the record rules from [[decision-record-review-adr/D4]], including the
       request to move an author's answer into the record ([[decision-record-review-adr/D8]]).
-- [ ] `.github/workflows/record-review.yml` runs it on `pull_request` with `paths:` matching `docs/adr/**`,
+- [x] `.github/workflows/record-review.yml` runs it on `pull_request` with `paths:` matching `docs/adr/**`,
       `docs/feature-specs/**/adr.md` and `docs/service-specs/**/adr.md`. It uses its own concurrency
       group, `peanut-gallery-records-<pr>`, with the default `queue: single` and `cancel-in-progress: false`, and does not set
       `commit-status` ([[decision-record-review-adr/D2]]).
-- [ ] It carries the same fork gate and bot guard as `autoreview.yml`. It does not run on `issue_comment`. It runs on
+- [x] It carries the same fork gate and bot guard as `autoreview.yml`. It does not run on `issue_comment`. It runs on
       every push while the pull request's diff changes a record, and reads an author's answer on the next push
       ([[decision-record-review-adr/D8]]).
 - [ ] The record persona's input tokens and wall time per run are read from the run-metrics ledger, or from the job
@@ -57,6 +57,12 @@ Each phase ships on its own and gates the next.
 - [ ] Before enabling, a test pull request that changes code and a record confirms that the record workflow posts no
       commit status, that the main workflow's status and comments are unchanged, and how often the two ledger writes
       collide.
+
+### Phase 1b: Open questions
+
+- [x] The record persona's `systemPrompt` carries the open-questions rule ([[decision-record-review-adr/D10]]).
+- [x] `record-review.yml`'s `paths:` adds `docs/feature-specs/**/spec.md` and `docs/service-specs/**/spec.md`.
+- [ ] Phase 2's case set gains an open question with a known answer in the repository, planted in a spec.
 
 ### Phase 2: Planted-defect evaluation
 
