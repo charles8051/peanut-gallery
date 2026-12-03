@@ -1131,8 +1131,9 @@ public static class ReviewRunner
     /// is text anyone can type.
     ///
     /// <para>Read only from the comments this run's comment mode writes: the panel comment in panel
-    /// mode, the per-persona comments otherwise. Two configs can review one PR with the same token,
-    /// and each pins its own panel.</para>
+    /// mode, the per-persona comments otherwise. A config in one comment mode never adopts a pin
+    /// written in the other. Two configs in the SAME mode are not told apart: nothing in a comment
+    /// names the config that wrote it (#121).</para>
     /// </summary>
     private static PinnedPanel? FindPin(IReadOnlyList<ExistingComment> existing, bool isPanel)
     {
