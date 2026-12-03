@@ -41,9 +41,8 @@ jobs:
       github.event.pull_request.head.repo.full_name == github.repository &&
       github.event.comment.user.type != 'Bot'
     runs-on: [self-hosted, linux, x64, docker]
-    # An agent-tier persona greps and reads the checkout before it answers, so it is the slowest
-    # run on the pull request. Still a backstop, not a budget.
-    timeout-minutes: 20
+    # Backstop: kill a wedged review instead of holding the runner, as in autoreview.yml.
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v6
       - name: Peanut Gallery (records)
