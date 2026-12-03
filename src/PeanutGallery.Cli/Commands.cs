@@ -496,7 +496,7 @@ internal static class Commands
 		var bodies = comments.Select(c => c.Body).ToList();
 		var readiness = PanelReadiness.Read(bodies, headSha);
 		var marker = CommentRenderer.Marker(PanelCommentRenderer.PanelId);
-		return new PanelComment(readiness, bodies.FirstOrDefault(b => b.Contains(marker, StringComparison.Ordinal)));
+		return new PanelComment(readiness, bodies.FirstOrDefault(b => b is not null && CommentSync.IsMarked(b, marker)));
 	}
 
 	// The findings go to stdout so the caller can pipe them; everything about the wait goes to
