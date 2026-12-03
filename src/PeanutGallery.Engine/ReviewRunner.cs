@@ -295,8 +295,11 @@ public static class ReviewRunner
             var sw = Stopwatch.StartNew();
             try
             {
+                // When the deadline falls, on the same clock TimeBox arms it on, so the steps inside
+                // the turn can size their own waits by what is left.
+                var deadline = (req.Time ?? TimeProvider.System).GetUtcNow() + budget;
                 return await TimeBox.RunAsync(
-                    token => ReviewOneAsync(persona, prior, token), budget, ct, req.Time);
+                    token => ReviewOneAsync(persona, prior, deadline, token), budget, ct, req.Time);
             }
             catch (TimeoutException)
             {
@@ -319,7 +322,8 @@ public static class ReviewRunner
             }
         }
 
-        async Task<PersonaResult> ReviewOneAsync(Persona persona, ReviewSession prior, CancellationToken token)
+        async Task<PersonaResult> ReviewOneAsync(
+            Persona persona, ReviewSession prior, DateTimeOffset deadline, CancellationToken token)
         {
             var repo = repoTarget;
 
@@ -437,7 +441,7 @@ public static class ReviewRunner
             // request rescans what it sends and renders a subset of the same library, so a retry
             // never needs a read of its own.
             var decisions = await ReadDecisionsAsync(
-                req, persona, filtered.Diff, context, req.DecisionsBudget ?? budget / 4, log, token);
+                req, persona, filtered.Diff, context, req.DecisionsBudget ?? budget / 4, deadline, log, token);
 
             ReviewRequest Build(FilteredDiff fd, ContextSelection? ctx) => SessionPlanner.Advance(
                 persona, repo, prior, fd.Diff, req.HeadSha, fd.Omitted, newComments,
@@ -707,16 +711,33 @@ public static class ReviewRunner
     private static string CacheNote(ModelUsage usage) =>
         usage.CachedInputTokens > 0 ? $" ({usage.CachedInputTokens} cached)" : "";
 
+    /// <summary>The shortest decisions lookup worth starting.</summary>
+    internal static readonly TimeSpan MinimumLookupWait = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// How long a turn waits for the decisions lookup: the configured <paramref name="budget"/>,
+    /// but never more than half of what is <paramref name="remaining"/> of the persona's deadline,
+    /// so the review after it keeps the other half. Null when that is under
+    /// <see cref="MinimumLookupWait"/>: the turn then skips the block rather than start a lookup
+    /// it cannot finish. Pure.
+    /// </summary>
+    internal static TimeSpan? LookupWait(TimeSpan budget, TimeSpan remaining)
+    {
+        var wait = remaining / 2 < budget ? remaining / 2 : budget;
+        return wait < MinimumLookupWait ? null : wait;
+    }
+
     /// <summary>
     /// The decision library for one turn, or null for no block. Only a turn whose request cites
     /// something asks the source. Any failure but this turn's own cancellation is logged and costs
     /// the block: the decisions are an enhancement, and a review without them is still a review.
-    /// The wait is boxed to <paramref name="lookupBudget"/>, so a lookup that outlasts it - a large
-    /// checkout to index, slow base reads - is such a failure rather than the turn's deadline.
+    /// The wait is boxed by <see cref="LookupWait"/> to the configured budget and to what is left of
+    /// the persona's <paramref name="deadline"/>, so a lookup that outlasts it - a large checkout to
+    /// index, slow base reads - is such a failure rather than the turn's deadline.
     /// </summary>
     private static async Task<DecisionLibrary?> ReadDecisionsAsync(
         ReviewRunRequest req, Persona persona, Diff diff, ContextSelection? context,
-        TimeSpan lookupBudget, Action<string>? log, CancellationToken token)
+        TimeSpan lookupBudget, DateTimeOffset deadline, Action<string>? log, CancellationToken token)
     {
         if (req.DecisionsSource is null)
         {
@@ -729,10 +750,18 @@ public static class ReviewRunner
             return null;
         }
 
+        var remaining = deadline - (req.Time ?? TimeProvider.System).GetUtcNow();
+        if (LookupWait(lookupBudget, remaining) is not { } wait)
+        {
+            log?.Invoke($"[{persona.Id}] too little of the turn's budget is left to read the cited " +
+                "decisions; reviewing without them");
+            return null;
+        }
+
         try
         {
             var library = await TimeBox.RunAsync(
-                t => req.DecisionsSource(cited, t), lookupBudget, token, req.Time);
+                t => req.DecisionsSource(cited, t), wait, token, req.Time);
             if (library is not null)
             {
                 log?.Invoke($"[{persona.Id}] code cites {cited.Count} decision(s); attaching them from " +

@@ -101,8 +101,9 @@ every path that declares each id, not the text. The paths are tried in ordinal o
 id there, so a file the pull request adds with an existing id does not hide the doc on the base. A body with no
 declared length is read only up to the size cap.
 
-Each turn waits for the lookup for at most a quarter of the persona's budget. A lookup that takes longer costs the
-block, not the turn.
+Each turn waits for the lookup for at most a quarter of the persona's budget, and never more than half of what is left
+of it; with under a second to wait, the turn skips the lookup. A lookup that takes longer costs the block, not the
+turn. The index is built off the caller's thread, so a probe that completes synchronously cannot hold that wait.
 
 An offline run has no base commit. It reads the checkout and the block says so.
 

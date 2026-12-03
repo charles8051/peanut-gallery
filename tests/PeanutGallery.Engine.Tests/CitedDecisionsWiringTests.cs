@@ -74,13 +74,13 @@ public class CitedDecisionsWiringTests
 	private static async Task<(ReviewRunResult Run, Capturing Reviewer, List<string> Log)> RunWithAsync(
 		Diff diff, Func<IReadOnlyList<DecisionId>, CancellationToken, Task<DecisionLibrary?>>? source,
 		ReviewTier tier = ReviewTier.Diff, TimeSpan? personaBudget = null, TimeSpan? decisionsBudget = null,
-		TimeProvider? time = null)
+		TimeProvider? time = null, Func<Task<Diff>>? delta = null)
 	{
 		var reviewer = new Capturing();
 		var log = new List<string>();
 		var run = await ReviewRunner.RunAsync(
 			new ReviewRunRequest(
-				Config(tier), Repo, "sha1", [], (_, _) => Task.FromResult(diff), reviewer,
+				Config(tier), Repo, "sha1", [], (_, _) => delta is null ? Task.FromResult(diff) : delta(), reviewer,
 				PersonaBudget: personaBudget, DecisionsSource: source, DecisionsBudget: decisionsBudget,
 				Time: time),
 			log: m => { lock (log) { log.Add(m); } });
@@ -161,6 +161,73 @@ public class CitedDecisionsWiringTests
 		Assert.DoesNotContain(personaBudget, clock.Fired);
 		Assert.DoesNotContain(DecisionText, Msg.User(reviewer.First!));
 		Assert.Contains(log, l => l.Contains("could not read the cited decisions"));
+	}
+
+	[Fact]
+	public async Task A_lookup_late_in_the_turn_waits_only_for_part_of_what_is_left()
+	{
+		// Fetching the diff takes 26 of the persona's 30 s. The configured lookup budget (20 s) would
+		// outlive the persona; the lookup gets half of the 4 s left instead.
+		var clock = new ManualClock();
+		var personaBudget = TimeSpan.FromSeconds(30);
+		var fetching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var fetched = new TaskCompletionSource<Diff>();
+		var asked = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
+		var never = new TaskCompletionSource<DecisionLibrary?>();
+
+		var running = RunWithAsync(
+			Citing,
+			(_, token) =>
+			{
+				asked.TrySetResult(token);
+				return never.Task;
+			},
+			personaBudget: personaBudget, decisionsBudget: TimeSpan.FromSeconds(20), time: clock,
+			delta: () =>
+			{
+				fetching.TrySetResult();
+				return fetched.Task;
+			});
+
+		await fetching.Task;
+		clock.Advance(TimeSpan.FromSeconds(26));
+		fetched.SetResult(Citing);
+
+		var lookupToken = await asked.Task;
+		clock.Advance(TimeSpan.FromSeconds(2));
+		Assert.True(lookupToken.IsCancellationRequested);
+
+		var (run, reviewer, _) = await running;
+		Assert.Equal(PersonaOutcome.Reviewed, Assert.Single(run.Personas).Outcome);
+		Assert.DoesNotContain(DecisionText, Msg.User(reviewer.First!));
+		Assert.DoesNotContain(personaBudget, clock.Fired);
+	}
+
+	[Fact]
+	public async Task A_turn_with_too_little_time_left_skips_the_lookup()
+	{
+		var clock = new ManualClock();
+		var fetching = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+		var fetched = new TaskCompletionSource<Diff>();
+		var source = new Source();
+
+		var running = RunWithAsync(
+			Citing, source.ReadAsync, personaBudget: TimeSpan.FromSeconds(30), time: clock,
+			delta: () =>
+			{
+				fetching.TrySetResult();
+				return fetched.Task;
+			});
+
+		await fetching.Task;
+		clock.Advance(TimeSpan.FromSeconds(29.5));
+		fetched.SetResult(Citing);
+
+		var (run, reviewer, log) = await running;
+		Assert.Equal(PersonaOutcome.Reviewed, Assert.Single(run.Personas).Outcome);
+		Assert.Empty(source.Asked);
+		Assert.DoesNotContain(DecisionText, Msg.User(reviewer.First!));
+		Assert.Contains(log, l => l.Contains("too little of the turn's budget"));
 	}
 
 	[Fact]

@@ -288,6 +288,49 @@ public class CitedDecisionsReaderTests
 		Assert.Contains(log, l => l.Contains("GitHub API 502"));
 	}
 
+	[ThreadStatic]
+	private static bool _insideCall;
+
+	[Fact]
+	public async Task A_cold_index_is_built_off_the_callers_thread_so_its_wait_stays_cancellable()
+	{
+		// The CLI's probes complete synchronously. If the index were built inline, the listing would
+		// run inside the caller's ReadAsync call, before the caller could honour any deadline.
+		var ranInline = false;
+		using var release = new ManualResetEventSlim();
+		var reader = new CitedDecisionsReader(
+			_ =>
+			{
+				if (_insideCall)
+				{
+					ranInline = true;
+					return Task.FromResult<IReadOnlyList<string>>([]);
+				}
+
+				release.Wait();
+				return Task.FromResult<IReadOnlyList<string>>([]);
+			},
+			(_, _, _) => Task.FromResult<string?>(null),
+			Base);
+		using var cts = new CancellationTokenSource();
+
+		_insideCall = true;
+		Task<DecisionLibrary?> reading;
+		try
+		{
+			reading = reader.ReadAsync([Id("pay-adr/D1")], cts.Token);
+		}
+		finally
+		{
+			_insideCall = false;
+		}
+
+		Assert.False(ranInline);
+		cts.Cancel();
+		await Assert.ThrowsAnyAsync<OperationCanceledException>(() => reading);
+		release.Set();
+	}
+
 	[Fact]
 	public async Task The_callers_cancellation_is_not_swallowed()
 	{

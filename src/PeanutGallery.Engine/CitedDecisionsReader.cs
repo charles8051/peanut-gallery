@@ -54,7 +54,10 @@ public sealed class CitedDecisionsReader
 		_baseRevision = string.IsNullOrEmpty(baseRevision) ? null : baseRevision;
 		_log = log;
 		_lifetime = lifetime;
-		_index = new Lazy<Task<IReadOnlyDictionary<string, IReadOnlyList<string>>?>>(BuildIndexAsync);
+		// Off the caller's thread: a probe that completes synchronously would otherwise build the
+		// whole index inside the first caller's call, before its WaitAsync could honour a deadline.
+		_index = new Lazy<Task<IReadOnlyDictionary<string, IReadOnlyList<string>>?>>(
+			() => Task.Run(BuildIndexAsync));
 	}
 
 	/// <summary>
