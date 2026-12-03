@@ -327,8 +327,10 @@ public sealed record CitedDecisions(
 		var notes = new List<string>();
 		if (d.Section.IsSuperseded)
 		{
+			// Names the live end without claiming it was sent: Fit measures this heading before it
+			// knows whether the live end fits, and the list below names it if it did not.
 			notes.Add(d.LiveEnd is { } end
-				? $"SUPERSEDED by `{end}`, attached"
+				? $"SUPERSEDED by `{end}`"
 				: "SUPERSEDED; its replacement could not be attached");
 		}
 

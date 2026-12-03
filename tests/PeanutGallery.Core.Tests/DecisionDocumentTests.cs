@@ -22,6 +22,20 @@ public class DecisionDocumentTests
 		Assert.Equal(expected, Parse("## Decision 1\n", front).Id);
 
 	[Fact]
+	public void A_byte_order_mark_does_not_hide_the_frontmatter()
+	{
+		var utf8 = System.Text.Encoding.UTF8;
+		// Decoded the way the contents API path decodes it, which keeps the mark.
+		var text = utf8.GetString([.. utf8.GetPreamble(), .. utf8.GetBytes("---\nid: pay-adr\n---\n\n## Decision 1\n\nText.\n")]);
+		Assert.Equal('\uFEFF', text[0]);
+
+		var doc = DecisionDocument.Parse("docs/pay/adr.md", text);
+
+		Assert.Equal("pay-adr", doc.Id);
+		Assert.Single(doc.Decisions);
+	}
+
+	[Fact]
 	public void A_doc_without_frontmatter_has_no_id_and_no_decisions()
 	{
 		var doc = DecisionDocument.Parse("docs/pay/adr.md", "# Pay\n\n## Decision 1\n\nText.\n");

@@ -36,6 +36,14 @@ public sealed record DecisionDocument(string? Id, string Path, IReadOnlyList<Dec
 
 	public static DecisionDocument Parse(string path, string text)
 	{
+		// A UTF-8 byte order mark survives a raw byte decode (the contents API path) but not
+		// File.ReadAllText, so without this the same doc would declare its id in the checkout and
+		// no id at all on the base revision.
+		if (text.StartsWith('\uFEFF'))
+		{
+			text = text[1..];
+		}
+
 		var lines = text.Replace("\r\n", "\n", StringComparison.Ordinal).Split('\n');
 		var (id, bodyStart) = Frontmatter(lines);
 		if (id is null)

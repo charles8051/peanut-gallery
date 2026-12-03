@@ -98,6 +98,52 @@ public class CitationScannerTests
 		Assert.Equal(["a/D7", "b/D2", "b/D10"], CitationScanner.Scan(diff).Select(i => i.ToString()));
 	}
 
+	/// <summary>A file of <paramref name="lines"/> lines, a citation on <paramref name="citedLine"/>,
+	/// and a diff whose only hunk is the one line <paramref name="hunkLine"/>.</summary>
+	private static (Diff Diff, FileContext File) CitedAt(int lines, int citedLine, int hunkLine)
+	{
+		var text = string.Concat(Enumerable.Range(1, lines).Select(i =>
+			i == citedLine ? "// [[far-adr/D1]]\n" : $"var x{i} = {i};\n"));
+		var diff = Diff.Parse(
+			$"diff --git a/F.cs b/F.cs\n--- a/F.cs\n+++ b/F.cs\n@@ -{hunkLine},1 +{hunkLine},1 @@\n-old\n+var x{hunkLine} = {hunkLine};\n");
+		return (diff, new FileContext("F.cs", text));
+	}
+
+	[Fact]
+	public void A_citation_in_a_file_sent_whole_counts_only_within_the_window_padding_of_a_hunk()
+	{
+		var pad = ContextBudget.WindowPadLines;
+		var (diff, file) = CitedAt(400, 300, 10);
+		var whole = ContextBudget.Fit([file], ContextBudget.DefaultBudgetBytes, diff);
+		Assert.Equal(file.Text, Assert.Single(whole.Kept).Text); // sent whole, unwindowed
+
+		Assert.Empty(CitationScanner.Scan(diff, whole));
+
+		var (nearDiff, near) = CitedAt(400, 10 + pad, 10);
+		Assert.Equal(["far-adr/D1"], CitationScanner.Scan(
+			nearDiff, ContextBudget.Fit([near], ContextBudget.DefaultBudgetBytes, nearDiff)).Select(i => i.ToString()));
+	}
+
+	[Fact]
+	public void An_excerpt_is_scanned_as_it_was_sent()
+	{
+		var (diff, file) = CitedAt(400, 12, 10);
+		var sel = ContextBudget.Fit([file], 2000, diff);
+		Assert.True(Assert.Single(sel.Kept).IsExcerpt);
+
+		Assert.Equal(["far-adr/D1"], CitationScanner.Scan(diff, sel).Select(i => i.ToString()));
+	}
+
+	[Fact]
+	public void A_context_citation_is_found_exactly_when_it_is_within_the_padding_of_the_hunk() =>
+		Gen.Int[1, 200].SelectMany(n => Gen.Select(Gen.Int[1, n], Gen.Int[1, n], (c, h) => (n, c, h)))
+			.Sample(t =>
+			{
+				var (diff, file) = CitedAt(t.n, t.c, t.h);
+				var found = CitationScanner.Scan(diff, new ContextSelection([file], [])).Count == 1;
+				return found == (System.Math.Abs(t.c - t.h) <= ContextBudget.WindowPadLines);
+			});
+
 	// ---- properties ----
 
 	private static readonly Gen<string> DocId =

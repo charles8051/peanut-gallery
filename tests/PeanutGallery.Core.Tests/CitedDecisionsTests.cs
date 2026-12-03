@@ -145,10 +145,29 @@ public class CitedDecisionsTests
 	{
 		var block = Resolve("pay-adr/D2").PromptBlock();
 
-		Assert.Contains("`pay-adr/D2` from `docs/pay-adr.md` (SUPERSEDED by `ops-adr/D1`, attached)", block);
+		Assert.Contains("`pay-adr/D2` from `docs/pay-adr.md` (SUPERSEDED by `ops-adr/D1`)", block);
 		Assert.Contains("`ops-adr/D1` from `docs/ops-adr.md` (the live decision superseding `pay-adr/D2`)", block);
 		Assert.True(block.IndexOf("ops-adr/D1` from", System.StringComparison.Ordinal)
 			< block.IndexOf("pay-adr/D2` from", System.StringComparison.Ordinal)); // id order
+	}
+
+	[Fact]
+	public void A_superseded_section_sent_without_its_live_end_does_not_claim_the_live_end_was_attached()
+	{
+		// a-adr/D1 sorts first and is small; its live end z-adr/D1 is too large for what is left.
+		var old = Doc("a-adr", "## Decision 1 — Old\n\nSuperseded-by: [[z-adr/D1]]\n\nShort.\n");
+		var live = Doc("z-adr", "## Decision 1 — Live\n\n" + new string('x', 4000) + "\n");
+		var r = CitedDecisions.Resolve([Id("a-adr/D1")], new DecisionLibrary([old, live], ["a-adr", "z-adr"]));
+
+		var fitted = r.Fit(1000);
+		Assert.Equal([Id("a-adr/D1")], fitted.Sent.Select(s => s.Id));
+		Assert.Equal([new UnattachedDecision(Id("z-adr/D1"), UnattachedReason.OverBudget)], fitted.Unattached);
+
+		var block = r.PromptBlock(1000);
+		var sections = block[..block.IndexOf("Cited but not attached", System.StringComparison.Ordinal)];
+		Assert.Contains("`a-adr/D1` from `docs/a-adr.md` (SUPERSEDED by `z-adr/D1`)", sections);
+		Assert.DoesNotContain("attached", sections[sections.IndexOf("### ", System.StringComparison.Ordinal)..]);
+		Assert.Contains("- `z-adr/D1`: over the prompt budget for decisions", block);
 	}
 
 	[Fact]

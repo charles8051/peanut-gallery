@@ -96,7 +96,8 @@ public sealed record DecisionId(string DocId, int Number) : IComparable<Decision
 /// <c>.md</c> files, which docket treats as docs rather than code.
 ///
 /// <para>Scanned from what the turn sends - the filtered, possibly shrunk diff and the context
-/// windows that survived the budget - so a reduced request also reduces the decisions block.
+/// that survived the budget, limited to <see cref="ContextBudget.WindowPadLines"/> of each hunk
+/// even in a file sent whole - so a reduced request also reduces the decisions block.
 /// Removed lines are read too: a change that deletes a citation still gets the decision.</para>
 ///
 /// <para>Pure. The result is ordered and distinct.</para>
@@ -120,11 +121,14 @@ public static class CitationScanner
 			}
 		}
 
+		// Only within the window padding of a hunk, even where the whole file was sent: a citation
+		// three hundred lines from the change is about other code, and would spend the block's
+		// budget, filled in id order, ahead of the decisions the change actually touches.
 		foreach (var file in context?.Kept ?? [])
 		{
 			if (!IsDoc(file.Path))
 			{
-				found.UnionWith(ScanText(file.Text));
+				found.UnionWith(ScanText(ContextBudget.NearHunks(file, diff)));
 			}
 		}
 
