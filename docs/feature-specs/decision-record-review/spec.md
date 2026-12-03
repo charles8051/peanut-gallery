@@ -14,7 +14,7 @@ relations:
 |--------------|-------------|
 | Author       | Charles Lee |
 | Created      | 2026-12-02  |
-| Last Updated | 2026-12-02  |
+| Last Updated | 2026-12-03  |
 
 ## Purpose
 
@@ -52,8 +52,12 @@ Each phase ships on its own and gates the next.
 - [x] It carries the same fork gate and bot guard as `autoreview.yml`. It does not run on `issue_comment`. It runs on
       every push while the pull request's diff changes a record, and reads an author's answer on the next push
       ([[decision-record-review-adr/D8]]).
-- [ ] The record persona's input tokens and wall time per run are read from the run-metrics ledger, or from the job
-      log's `PG_METRICS` line where a ledger race lost the entry.
+- [x] The record persona's input tokens and wall time per run are read from the run-metrics ledger, or from the job
+      log's `PG_METRICS` line where a ledger race lost the entry. Read on 2026-12-03 from the job logs of this
+      repository's record runs (20 of 21; the other skipped as superseded) and its last 60 code runs (52 with a line).
+      Record review: median 6,744 input tokens per run, median slowest persona 4.5 s. Over the 13 diff-tier runs only,
+      the median is 2,810. Code review: median 12,462 per run, 7.7 s. The record median is about half the code median,
+      under the four-times bar in the cost requirement. The highest record runs, up to 386,944 tokens, were all at the agent tier.
 - [ ] Before enabling, a test pull request that changes code and a record confirms that the record workflow posts no
       commit status, that the main workflow's status and comments are unchanged, and how often the two ledger writes
       collide.
