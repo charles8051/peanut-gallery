@@ -402,6 +402,42 @@ public class CitedDecisionsReaderTests
 	}
 
 	[Fact]
+	public async Task A_read_that_threw_before_returning_is_asked_again_by_a_later_turn()
+	{
+		var pay = Doc("pay-adr", Decision(1, "On the base"));
+		var checkout = new Dictionary<string, string> { ["docs/pay.md"] = pay };
+		var calls = 0;
+		var reader = ReaderOver(checkout, _ => ++calls == 1
+			? throw new InvalidOperationException("thrown before any task")
+			: Task.FromResult<string?>(pay));
+
+		Assert.Null(await reader.ReadAsync([Id("pay-adr/D1")]));
+		var second = await reader.ReadAsync([Id("pay-adr/D1")]);
+
+		Assert.NotNull(second);
+		Assert.Single(second.Documents);
+		Assert.Equal(2, calls);
+	}
+
+	[Fact]
+	public async Task A_read_that_ended_cancelled_is_asked_again_by_a_later_turn()
+	{
+		var pay = Doc("pay-adr", Decision(1, "On the base"));
+		var checkout = new Dictionary<string, string> { ["docs/pay.md"] = pay };
+		var calls = 0;
+		var reader = ReaderOver(checkout, _ => ++calls == 1
+			? Task.FromCanceled<string?>(new CancellationToken(canceled: true))
+			: Task.FromResult<string?>(pay));
+
+		Assert.Null(await reader.ReadAsync([Id("pay-adr/D1")]));
+		var second = await reader.ReadAsync([Id("pay-adr/D1")]);
+
+		Assert.NotNull(second);
+		Assert.Single(second.Documents);
+		Assert.Equal(2, calls);
+	}
+
+	[Fact]
 	public void A_capped_listing_keeps_docs_first_whatever_else_sorts_before_them()
 	{
 		var paths = Enumerable.Range(0, 20).Select(i => $"a/{i:00}.md").Append("docs/pay.md").ToList();

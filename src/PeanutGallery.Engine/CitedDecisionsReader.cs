@@ -189,17 +189,31 @@ public sealed class CitedDecisionsReader
 		}
 	}
 
-	/// <summary>One read per path and revision, shared by every caller. A read that fails is
-	/// forgotten once it has failed, so a later turn asks again instead of inheriting the fault.</summary>
+	/// <summary>One read per path and revision, shared by every caller. A read that does not succeed
+	/// - it throws, faults or is cancelled - is forgotten once it has ended, so a later turn asks
+	/// again instead of inheriting the failure. A read still running stays shared: a caller that
+	/// stops waiting does not end it.</summary>
 	private Task<string?> ReadOnceAsync(string path, string? revision)
 	{
 		var key = (path, revision);
 		var entry = _reads.GetOrAdd(key, k => new Lazy<Task<string?>>(() => _read(k.Path, k.Revision, _lifetime)));
-		var task = entry.Value;
+		var forget = new KeyValuePair<(string, string?), Lazy<Task<string?>>>(key, entry);
+		Task<string?> task;
+		try
+		{
+			task = entry.Value;
+		}
+		catch
+		{
+			// The probe threw before returning a task, and Lazy keeps that exception.
+			_reads.TryRemove(forget);
+			throw;
+		}
+
 		_ = task.ContinueWith(
-			_ => _reads.TryRemove(new KeyValuePair<(string, string?), Lazy<Task<string?>>>(key, entry)),
+			_ => _reads.TryRemove(forget),
 			CancellationToken.None,
-			TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+			TaskContinuationOptions.NotOnRanToCompletion | TaskContinuationOptions.ExecuteSynchronously,
 			TaskScheduler.Default);
 		return task;
 	}
