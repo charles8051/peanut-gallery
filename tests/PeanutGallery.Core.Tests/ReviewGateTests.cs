@@ -5,8 +5,9 @@ using Xunit;
 namespace PeanutGallery.Core.Tests;
 
 /// <summary>
-/// The commit status a required check reads. Success has to mean a clean review: the whole panel
-/// reported this commit and found nothing. Every other shape holds the merge.
+/// The commit status a required check reads. Success means a clean review, where the whole panel
+/// reported this commit and found nothing, or a PR that opted out of review. Every other shape
+/// holds the merge.
 /// </summary>
 public class ReviewGateTests
 {
