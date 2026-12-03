@@ -870,7 +870,8 @@ public static class ReviewRunner
 
         // Found by scanning every comment, not by persona id: on a later turn we do not yet know
         // the ids - they come FROM the pin. That circularity is why the marker is panel-scoped.
-        var existingPin = FindPin(req.Existing);
+        var existingPin = FindPin(
+            req.Existing, isPanel: (req.Config.Comment ?? CommentMode.PerPersona) == CommentMode.Panel);
         var decision = PanelResolution.Resolve(mode, existingPin, configured);
 
         if (decision.Source == PanelSource.Configured)
@@ -1101,11 +1102,18 @@ public static class ReviewRunner
     private static IEnumerable<ExistingComment> StateComments(IReadOnlyList<ExistingComment> existing) =>
         existing.Where(CommentTrust.CarriesState);
 
+    private static readonly string PanelMarker = CommentRenderer.Marker(PanelCommentRenderer.PanelId);
+
+    /// <summary>
+    /// The panel session from the panel comment only. A per-persona comment on the same PR (another
+    /// config, same token) is trusted too, and its review text can quote a session blob.
+    /// </summary>
     private static PanelSession? FindPanelSession(IReadOnlyList<ExistingComment> existing)
     {
         foreach (var c in StateComments(existing))
         {
-            if (PanelSessionCodec.Extract(c.Body) is { } session)
+            if (CommentSync.MarkerOf(c.Body) == PanelMarker
+                && PanelSessionCodec.Extract(c.Body) is { } session)
             {
                 return session;
             }
@@ -1121,12 +1129,18 @@ public static class ReviewRunner
     /// between a pasted blob and a panel of someone else's choosing. The persona marker and
     /// PanelCodec.Extract's clamp are shape checks on top of that, not the trust boundary: a marker
     /// is text anyone can type.
+    ///
+    /// <para>Read only from the comments this run's comment mode writes: the panel comment in panel
+    /// mode, the per-persona comments otherwise. A config in one comment mode never adopts a pin
+    /// written in the other. Two configs in the SAME mode are not told apart: nothing in a comment
+    /// names the config that wrote it (#121).</para>
     /// </summary>
-    private static PinnedPanel? FindPin(IReadOnlyList<ExistingComment> existing)
+    private static PinnedPanel? FindPin(IReadOnlyList<ExistingComment> existing, bool isPanel)
     {
         foreach (var c in StateComments(existing))
         {
-            if (!c.Body.Contains("<!-- peanut-gallery:", StringComparison.Ordinal))
+            var marker = CommentSync.MarkerOf(c.Body);
+            if (marker is null || (marker == PanelMarker) != isPanel)
             {
                 continue;
             }
