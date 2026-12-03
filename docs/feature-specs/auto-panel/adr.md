@@ -264,7 +264,8 @@ state from a neighbour's. Coexistence wins: it is the case in use, and every enr
   next run would plan again.
 - **Under a reused pin, a persona's own comment supplies its session only if it carries that same pin.** A
   run that stopped part-way through a new panel leaves the unpublished personas' comments from the earlier
-  panel, and their sessions must not count. Pins are compared as encoded, because two can share a head SHA.
+  panel, and their sessions must not count. Pins are compared decoded and re-encoded, because two can share a
+  head SHA and a pin written before a format migration must still match its migrated self.
 - **A mode switch on an open PR with a dynamic panel starts its review over.** The other mode's pin is not read,
   so the panel is planned again and the point above applies. In `fixed` mode D8's session fallback is unchanged:
   a `panel` run still takes a persona's session from that persona's own comment when the panel comment has none.

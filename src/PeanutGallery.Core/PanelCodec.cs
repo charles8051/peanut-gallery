@@ -28,11 +28,12 @@ public static class PanelCodec
 		visibleMarkdown.TrimEnd() + "\n\n" + Open + ToBase64Json(panel) + Close;
 
 	/// <summary>
-	/// True when this body's trailing pin is <paramref name="panel"/>, compared as encoded. Two pins
-	/// can share a head SHA, so the SHA alone does not tell one panel from the next.
+	/// True when this body's trailing pin is <paramref name="panel"/>. Both are compared as decoded
+	/// and re-encoded, so a pin written before a format migration still matches its migrated self.
+	/// Two pins can share a head SHA, so the SHA alone does not tell one panel from the next.
 	/// </summary>
 	public static bool Carries(string commentBody, PinnedPanel panel) =>
-		StateBlock.Trailing(commentBody, Open)?.Trim() == ToBase64Json(panel);
+		Extract(commentBody) is { } carried && ToBase64Json(carried) == ToBase64Json(panel);
 
 	/// <summary>The pinned panel in this body, or null if there is none / it is unreadable.</summary>
 	/// <remarks>Read only from the trailing block <see cref="Embed"/> writes (<see cref="StateBlock"/>):
