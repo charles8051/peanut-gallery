@@ -2,8 +2,18 @@ using System.Collections.Generic;
 
 namespace PeanutGallery.Core;
 
-/// <summary>A single configuration problem: which element, and what is wrong.</summary>
-public sealed record ConfigProblem(string Scope, string Message);
+/// <summary>
+/// How much a <see cref="ConfigProblem"/> matters. An <see cref="Error"/> fails validation; a
+/// <see cref="Warning"/> is reported and the config still runs (a deprecated value, for one).
+/// </summary>
+public enum ConfigSeverity
+{
+	Error,
+	Warning,
+}
+
+/// <summary>A single configuration problem: which element, what is wrong, and whether it fails validation.</summary>
+public sealed record ConfigProblem(string Scope, string Message, ConfigSeverity Severity = ConfigSeverity.Error);
 
 /// <summary>
 /// Pure structural validation of a <see cref="PeanutConfig"/>: every persona points
@@ -14,7 +24,18 @@ public sealed record ConfigProblem(string Scope, string Message);
 /// </summary>
 public static class ConfigValidation
 {
-	public static IReadOnlyList<ConfigProblem> Validate(PeanutConfig config)
+	/// <summary>True when any problem fails validation (warnings alone do not).</summary>
+	public static bool HasErrors(IReadOnlyList<ConfigProblem> problems) =>
+		problems.Any(p => p.Severity == ConfigSeverity.Error);
+
+	/// <summary>
+	/// Validate <paramref name="config"/>. <paramref name="agentTierPersonaIds"/> are the personas
+	/// the raw config gave the retired agent tier (<see cref="TierRetirement.AgentTierPersonaIds"/>):
+	/// the decoded config can no longer tell, so the shell that holds the text passes them in, and
+	/// each configured one gets a warning, once.
+	/// </summary>
+	public static IReadOnlyList<ConfigProblem> Validate(
+		PeanutConfig config, IReadOnlyList<string>? agentTierPersonaIds = null)
 	{
 		var problems = new List<ConfigProblem>();
 
@@ -174,6 +195,18 @@ public static class ConfigValidation
 			{
 				problems.Add(new ConfigProblem(
 					$"persona:{persona.Id}", $"top_k {persona.TopK} must be at least 1"));
+			}
+		}
+
+		if (agentTierPersonaIds is not null)
+		{
+			var warned = new HashSet<string>(StringComparer.Ordinal);
+			foreach (var id in agentTierPersonaIds)
+			{
+				if (personaIds.Contains(id) && warned.Add(id))
+				{
+					problems.Add(TierRetirement.Warning(id));
+				}
 			}
 		}
 

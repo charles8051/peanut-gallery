@@ -12,7 +12,7 @@ type: feature-spec
 |--------------|--------------|
 | Author       | Charles Lee  |
 | Created      | 2026-06-25   |
-| Last Updated | 2026-06-25   |
+| Last Updated | 2026-12-02   |
 
 ## Purpose
 
@@ -41,19 +41,13 @@ external agent harness — over OpenAI-compatible providers (OpenRouter / Firewo
 - **Diff-tier personas** — one `GetResponseAsync` call; the model is prompted (by the
   core's `PromptAssembly`) to return `{"findings":[…]}`, which the pure
   `FindingsParser` extracts from the reply.
-- **Agent-tier personas** — the same call plus `ChatOptions.Tools = RepoTools` (read
-  `read_file` / `grep` / `glob`, sandboxed to the repo root, output-capped). The
-  `FunctionInvokingChatClient` runs the tool loop — this is what removes the need for
-  an external harness.
-- **Tool-round cap** — the loop may run at most `AgentToolRoundCap` (12) rounds of
-  tool calls per model call (`MaximumIterationsPerRequest`; the library default is
-  40). Anyone can configure an agent-tier persona, and every round resends the whole
-  growing conversation, so the wall-clock budget alone is too loose a bound on cost.
-  At the cap the library returns the model's last turn — an unanswered tool call and
-  no text — and the reviewer turns that into a non-retryable failure ("still calling
-  tools after 12 rounds"). The persona's turn ends `Failed` with that reason in its
-  comment, never a clean review, and the empty reply never reaches the shrink-retry
-  ladder or the JSON re-ask, each of which would start another capped loop.
+- **The agent tier is retired** (decision in #114). Every persona runs at the diff tier:
+  a config or persona file that says `"tier": "agent"` decodes to diff in every decoder
+  (`ConfigCodec`, `PanelCodec`), `validate` warns once per such persona and still passes,
+  and a review run logs the same notice (`TierRetirement`). `RepoTools`, the tool loop
+  and its `AgentToolRoundCap` remain in the Engine, unreachable from config, until the
+  release that removes `ReviewTier.Agent`; after that release `"tier": "agent"` is a
+  validation error.
 - **Totality at the seam** — a missing key, unknown provider, or provider outage
   becomes a `Major` "review could not run" finding, never a throw, so one persona's
   trouble never sinks the concurrent fan-out.
@@ -72,7 +66,8 @@ reviewer is testable offline.
 - Engine: missing-key and unknown-provider → failure finding (env seam, no network);
   `RepoTools` sandbox escape refusal + glob/grep; a fake model that requests a tool
   call every round is stopped at the cap and fails, and one that answers inside the
-  cap returns its reply.
+  cap returns its reply (until the tool loop is deleted); every spelling of `tier`
+  the codec accepts decodes to diff, and the decode names the personas that set `agent`.
 
 ## Out of scope / follow-ups
 
@@ -81,10 +76,8 @@ reviewer is testable offline.
   alternative to prompt-and-parse, where supported.
 - A review **status** on `PersonaReview` so the CLI can exit non-zero on
   infrastructure failure vs. a clean review, and a `--fail-on <severity>` gate.
-- A per-task token budget for agent-tier reviewers, and a config knob for the tool-round
-  cap. Both deferred: the fixed cap bounds the runaway case, and neither has a
-  measured need yet. A capped turn's usage is also not metered (it throws before the
-  reply is read).
+- Deleting `RepoTools`, the tool loop and `ReviewTier.Agent`, and rejecting
+  `"tier": "agent"` in validation: the second release of the agent-tier retirement.
 
 ## Related
 | Type | Link |

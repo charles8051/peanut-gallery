@@ -51,20 +51,23 @@ internal static class Commands
 
 	public static int Validate(Args a)
 	{
-		var config = LoadConfig(a);
-		var problems = ConfigValidation.Validate(config);
-		if (problems.Count == 0)
+		// The retired-tier notice is left to the warnings below, so each such persona is named once.
+		var (config, agentTier) = LoadConfigDecoded(a, announceRetiredTier: false);
+		var problems = ConfigValidation.Validate(config, agentTier);
+		foreach (var problem in problems)
 		{
-			Console.WriteLine("config OK");
+			var label = problem.Severity == ConfigSeverity.Warning ? "warning: " : "";
+			Console.Error.WriteLine($"  {problem.Scope}: {label}{problem.Message}");
+		}
+
+		var warnings = problems.Count(p => p.Severity == ConfigSeverity.Warning);
+		if (!ConfigValidation.HasErrors(problems))
+		{
+			Console.WriteLine(warnings == 0 ? "config OK" : $"config OK, {warnings} warning(s)");
 			return 0;
 		}
 
-		foreach (var problem in problems)
-		{
-			Console.Error.WriteLine($"  {problem.Scope}: {problem.Message}");
-		}
-
-		Console.Error.WriteLine($"{problems.Count} problem(s) found");
+		Console.Error.WriteLine($"{problems.Count - warnings} problem(s) found");
 		return 1;
 	}
 
@@ -1174,7 +1177,10 @@ internal static class Commands
 		return (parts[0], parts[1]);
 	}
 
-	private static PeanutConfig LoadConfig(Args a)
+	private static PeanutConfig LoadConfig(Args a) => LoadConfigDecoded(a, announceRetiredTier: true).Config;
+
+	private static (PeanutConfig Config, IReadOnlyList<string> AgentTierPersonaIds) LoadConfigDecoded(
+		Args a, bool announceRetiredTier)
 	{
 		var path = a.GetOr("config", "peanut.json");
 		if (!File.Exists(path))
@@ -1182,7 +1188,7 @@ internal static class Commands
 			throw new CliError($"config not found: {path} (run `peanut-gallery init` to scaffold one)");
 		}
 
-		var config = ConfigIo.Load(path);
+		var (config, agentTier) = ConfigIo.LoadDecoded(path);
 
 		// Empty is "no override": a workflow that forwards an unset input passes `--model ""`.
 		var model = a.Get("model");
@@ -1216,7 +1222,15 @@ internal static class Commands
 			Console.Error.WriteLine(notice);
 		}
 
-		return config;
+		// Same channel, same reason: a persona that asked for the retired agent tier reviews at the
+		// diff tier, and the run's log should say which ones rather than leave a cheaper review
+		// unexplained.
+		if (announceRetiredTier && TierRetirement.Notice(agentTier) is { } tierNotice)
+		{
+			Console.Error.WriteLine(tierNotice);
+		}
+
+		return (config, agentTier);
 	}
 
 	private static Diff LoadDiff(Args a)

@@ -21,22 +21,36 @@ public sealed class PersonaLibraryStore
     public PersonaLibraryStore(string? dir = null) => _dir = dir ?? DefaultDir();
 
     /// <summary>All valid personas in the library, sorted by id. Missing dir → empty.</summary>
-    public IReadOnlyList<Persona> Load()
+    public IReadOnlyList<Persona> Load() => LoadDecoded().Personas;
+
+    /// <summary>
+    /// The library as <see cref="Load"/> reads it, plus the ids (sorted) of the personas whose file
+    /// still says <c>"tier": "agent"</c>. Those decode to the diff tier, and the next
+    /// <see cref="Save"/> writes <c>"diff"</c>, so the caller shows
+    /// <see cref="TierRetirement.Notice"/> rather than letting the change of meaning pass silently.
+    /// </summary>
+    public (IReadOnlyList<Persona> Personas, IReadOnlyList<string> AgentTierPersonaIds) LoadDecoded()
     {
         if (!Directory.Exists(_dir))
         {
-            return Array.Empty<Persona>();
+            return (Array.Empty<Persona>(), Array.Empty<string>());
         }
 
         var personas = new List<Persona>();
+        var agentTier = new List<string>();
         foreach (var file in Directory.EnumerateFiles(_dir, "*.json"))
         {
             try
             {
-                var persona = ConfigCodec.Parse<Persona>(File.ReadAllText(file));
+                var json = File.ReadAllText(file);
+                var persona = ConfigCodec.Parse<Persona>(json);
                 if (persona is not null && !string.IsNullOrEmpty(persona.Id))
                 {
                     personas.Add(persona);
+                    if (TierRetirement.AgentTierPersonaId(json) is not null)
+                    {
+                        agentTier.Add(persona.Id);
+                    }
                 }
             }
             catch (Exception e) when (e is IOException or ConfigFormatException or UnauthorizedAccessException)
@@ -46,7 +60,8 @@ public sealed class PersonaLibraryStore
         }
 
         personas.Sort((a, b) => string.CompareOrdinal(a.Id, b.Id));
-        return personas;
+        agentTier.Sort(string.CompareOrdinal);
+        return (personas, agentTier);
     }
 
     /// <summary>Write a persona to &lt;id&gt;.json (atomic replace). Overwrites an existing id.</summary>

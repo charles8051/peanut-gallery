@@ -26,6 +26,11 @@ public class BuiltInPersonasTests
     }
 
     [Fact]
+    public void Every_built_in_is_diff_tier() =>
+        // The agent tier is retired; no built-in may still ask for it.
+        Assert.All(BuiltInPersonas.All, p => Assert.Equal(ReviewTier.Diff, p.Tier));
+
+    [Fact]
     public void Default_reviewers_are_the_diff_tier_built_ins()
     {
         Assert.All(BuiltInPersonas.DefaultReviewers, p => Assert.Equal(ReviewTier.Diff, p.Tier));
