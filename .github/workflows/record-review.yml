@@ -14,6 +14,9 @@ on:
       - 'docs/adr/**'
       - 'docs/feature-specs/**/adr.md'
       - 'docs/service-specs/**/adr.md'
+      # Specs carry the open questions the record reviewer answers or sharpens (decision 10).
+      - 'docs/feature-specs/**/spec.md'
+      - 'docs/service-specs/**/spec.md'
   # No issue_comment trigger. It has no path filter, so it would wake on every pull request's
   # comments and start a first record review of code-only changes (decision 8).
 
