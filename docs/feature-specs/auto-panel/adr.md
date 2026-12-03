@@ -235,3 +235,44 @@ Not addressed here: the now-orphaned per-persona comments on a migrated PR are l
 than deleted. Deleting a human-visible comment is destructive and reversible only by hand, so it
 wants an explicit decision rather than a side effect of a mode flip.
 
+
+## Decision 9 — The two comment modes coexist on one PR; a newly planned panel starts over
+
+**Amends [[auto-panel-adr/D8]].**
+
+### Rationale
+
+`perPersona` is no longer only the shape `panel` replaced. A second config can review the same pull request
+beside the main panel, and [[decision-record-review-adr/D2]] does so in `perPersona` mode with persona ids distinct
+from the main config's. Two `panel`-mode configs cannot share a pull request, because both write the panel marker.
+So `panel` stays the main review and `perPersona` is the mode for a side config.
+
+Coexistence and D8's migration pull against each other. D8 reads the other mode's comments so that a mode switch
+keeps a PR's history. Coexistence needs each run to read only its own comments, or a config takes another config's
+reviewers and sessions. Nothing in a comment names the config that wrote it, so a run cannot tell its own pre-switch
+state from a neighbour's. Coexistence wins: it is the case in use, and every enrolled config already runs `panel`.
+
+### Consequence
+
+- **The pin is read only from the run's own comment mode** (#117): the panel comment in `panel` mode, the
+  per-persona comments in `perPersona` mode.
+- **The panel session is read only by a `panel`-mode run** (#120). A `perPersona` run takes each session from
+  its persona's own comment.
+- **A panel planned this run starts every persona on turn one**, even where an id repeats one from an earlier
+  panel. A newly planned panel is a new set of reviewers, so none is credited with an earlier review. Each one
+  also reviews and writes a comment, which carries the new pin; an unchanged persona would write none and the
+  next run would plan again. The cost: a reviewer kept from an earlier unpinned run (a seed persona after the
+  planner failed once) whose new first review then fails carries none of its earlier findings. It is named as
+  not reported and the review counts as incomplete, so nothing reads as clean.
+- **Under a reused pin, a persona's own comment supplies its session only if it carries that same pin.** A
+  run that stopped part-way through a new panel leaves the unpublished personas' comments from the earlier
+  panel, and their sessions must not count. Pins are compared decoded and re-encoded, because two can share a
+  head SHA and a pin written before a format migration must still match its migrated self.
+- **A mode switch on an open PR with a dynamic panel starts its review over.** The other mode's pin is not read,
+  so the panel is planned again and the point above applies. In `fixed` mode D8's session fallback is unchanged:
+  a `panel` run still takes a persona's session from that persona's own comment when the panel comment has none.
+  With the distinct ids [[decision-record-review-adr/D2]] requires, that fallback cannot reach a side config.
+- **Marker ids are reserved.** `panel`, `metrics` and `diff-too-large` already mark other comments. Validation
+  rejects them as persona ids, and a convened persona whose lens slugs to one gets a suffix.
+- **Two configs in the same comment mode on one PR are not supported.** It would take an owner field in the
+  marker or the state blocks.

@@ -1,0 +1,56 @@
+name: Peanut Gallery Record Review
+
+# Reviews decision records with the record panel in .github/peanut-gallery-records.json
+# (docs/feature-specs/decision-record-review, phase 1). It runs beside autoreview.yml, which
+# still reviews the whole pull request, records included, with the code panel.
+#
+# The path filter matches the pull request's whole diff against its base, not the latest push.
+# So once a pull request changes a record, every later push runs this workflow, a code-only
+# push included. An author's answer to a record finding is read on the next push (decision 8).
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - 'docs/adr/**'
+      - 'docs/feature-specs/**/adr.md'
+      - 'docs/service-specs/**/adr.md'
+      # Specs carry the open questions the record reviewer answers or sharpens (decision 10).
+      - 'docs/feature-specs/**/spec.md'
+      - 'docs/service-specs/**/spec.md'
+  # No issue_comment trigger. It has no path filter, so it would wake on every pull request's
+  # comments and start a first record review of code-only changes (decision 8).
+
+# No statuses: write. This workflow must never post a commit status: it would overwrite the
+# main review's required `peanut-gallery` check on the same head (decision 2).
+permissions:
+  contents: read
+  pull-requests: write
+
+# A group of its own, not autoreview.yml's. Sharing it would make the required status wait behind
+# the slowest run on the pull request. GitHub keeps one pending run per group and a newer pending
+# run cancels the older one, which here is usually a run for a head that supersession would skip
+# anyway (decision 2).
+concurrency:
+  group: peanut-gallery-records-${{ github.event.pull_request.number }}
+  cancel-in-progress: false
+
+jobs:
+  review:
+    # Same fork gate and bot guard as autoreview.yml; see the reasoning there. `uses: ./` would
+    # build a fork's Dockerfile on the self-hosted runner, and a fork gets no secrets to review
+    # with. The bot clause matches nothing on pull_request today and is kept so the two
+    # workflows' gates stay identical.
+    if: >-
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.comment.user.type != 'Bot'
+    runs-on: [self-hosted, linux, x64, docker]
+    # Backstop: kill a wedged review instead of holding the runner, as in autoreview.yml.
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+      - name: Peanut Gallery (records)
+        uses: ./
+        with:
+          config: .github/peanut-gallery-records.json
+          openrouter-api-key: ${{ secrets.OPENROUTER_API_KEY }}
+          # commit-status is left at its default, false (decision 2).

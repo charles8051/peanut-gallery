@@ -138,6 +138,13 @@ public static class ConfigValidation
 				problems.Add(new ConfigProblem($"persona:{persona.Id}", "duplicate persona id"));
 			}
 
+			if (PersonaIdentity.Reserved.Contains(persona.Id))
+			{
+				problems.Add(new ConfigProblem(
+					$"persona:{persona.Id}",
+					"reserved id: another Peanut Gallery comment already uses this marker"));
+			}
+
 			if (!providerNames.Contains(persona.Model.Provider))
 			{
 				problems.Add(new ConfigProblem(
