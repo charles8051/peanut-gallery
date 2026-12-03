@@ -295,11 +295,12 @@ public static class ReviewRunner
             var sw = Stopwatch.StartNew();
             try
             {
-                // When the deadline falls, on the same clock TimeBox arms it on, so the steps inside
-                // the turn can size their own waits by what is left.
-                var deadline = (req.Time ?? TimeProvider.System).GetUtcNow() + budget;
+                // When the deadline was armed, on the same clock TimeBox arms it on, so the steps
+                // inside the turn can size their own waits by what is left. A monotonic timestamp,
+                // not the wall clock, which jumps when the system time is corrected.
+                var armed = (req.Time ?? TimeProvider.System).GetTimestamp();
                 return await TimeBox.RunAsync(
-                    token => ReviewOneAsync(persona, prior, deadline, token), budget, ct, req.Time);
+                    token => ReviewOneAsync(persona, prior, armed, token), budget, ct, req.Time);
             }
             catch (TimeoutException)
             {
@@ -323,7 +324,7 @@ public static class ReviewRunner
         }
 
         async Task<PersonaResult> ReviewOneAsync(
-            Persona persona, ReviewSession prior, DateTimeOffset deadline, CancellationToken token)
+            Persona persona, ReviewSession prior, long armed, CancellationToken token)
         {
             var repo = repoTarget;
 
@@ -441,7 +442,8 @@ public static class ReviewRunner
             // request rescans what it sends and renders a subset of the same library, so a retry
             // never needs a read of its own.
             var decisions = await ReadDecisionsAsync(
-                req, persona, filtered.Diff, context, req.DecisionsBudget ?? budget / 4, deadline, log, token);
+                req, persona, filtered.Diff, context, req.DecisionsBudget ?? budget / 4,
+                budget - (req.Time ?? TimeProvider.System).GetElapsedTime(armed), log, token);
 
             ReviewRequest Build(FilteredDiff fd, ContextSelection? ctx) => SessionPlanner.Advance(
                 persona, repo, prior, fd.Diff, req.HeadSha, fd.Omitted, newComments,
@@ -732,12 +734,12 @@ public static class ReviewRunner
     /// something asks the source. Any failure but this turn's own cancellation is logged and costs
     /// the block: the decisions are an enhancement, and a review without them is still a review.
     /// The wait is boxed by <see cref="LookupWait"/> to the configured budget and to what is left of
-    /// the persona's <paramref name="deadline"/>, so a lookup that outlasts it - a large checkout to
+    /// the persona's budget (<paramref name="remaining"/>), so a lookup that outlasts it - a large checkout to
     /// index, slow base reads - is such a failure rather than the turn's deadline.
     /// </summary>
     private static async Task<DecisionLibrary?> ReadDecisionsAsync(
         ReviewRunRequest req, Persona persona, Diff diff, ContextSelection? context,
-        TimeSpan lookupBudget, DateTimeOffset deadline, Action<string>? log, CancellationToken token)
+        TimeSpan lookupBudget, TimeSpan remaining, Action<string>? log, CancellationToken token)
     {
         if (req.DecisionsSource is null)
         {
@@ -750,7 +752,6 @@ public static class ReviewRunner
             return null;
         }
 
-        var remaining = deadline - (req.Time ?? TimeProvider.System).GetUtcNow();
         if (LookupWait(lookupBudget, remaining) is not { } wait)
         {
             log?.Invoke($"[{persona.Id}] too little of the turn's budget is left to read the cited " +

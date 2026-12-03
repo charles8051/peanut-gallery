@@ -163,8 +163,10 @@ public class CitedDecisionsWiringTests
 		Assert.Contains(log, l => l.Contains("could not read the cited decisions"));
 	}
 
-	[Fact]
-	public async Task A_lookup_late_in_the_turn_waits_only_for_part_of_what_is_left()
+	[Theory]
+	[InlineData(0)]
+	[InlineData(-3600)] // the system time is set back an hour while the diff is fetched
+	public async Task A_lookup_late_in_the_turn_waits_only_for_part_of_what_is_left(int wallClockShiftSeconds)
 	{
 		// Fetching the diff takes 26 of the persona's 30 s. The configured lookup budget (20 s) would
 		// outlive the persona; the lookup gets half of the 4 s left instead.
@@ -191,6 +193,7 @@ public class CitedDecisionsWiringTests
 
 		await fetching.Task;
 		clock.Advance(TimeSpan.FromSeconds(26));
+		clock.SetWallClock(TimeSpan.FromSeconds(wallClockShiftSeconds));
 		fetched.SetResult(Citing);
 
 		var lookupToken = await asked.Task;

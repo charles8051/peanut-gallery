@@ -9,17 +9,39 @@ namespace PeanutGallery.Engine.Tests;
 /// <summary>
 /// A clock that moves only when the test calls <see cref="Advance"/>. Timers fire synchronously
 /// inside <see cref="Advance"/>, so whatever a timer cancels is cancelled by the time it returns.
+/// The monotonic timestamp moves only with <see cref="Advance"/>; <see cref="SetWallClock"/> moves
+/// the wall clock alone, as a system time correction does.
 /// </summary>
 internal sealed class ManualClock : TimeProvider
 {
 	private readonly object _gate = new();
 	private readonly List<Timer> _timers = [];
 	private DateTimeOffset _now = new(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+	private TimeSpan _elapsed;
 
 	/// <summary>Due times, relative to the clock's start, of every timer that has fired.</summary>
 	public List<TimeSpan> Fired { get; } = [];
 
-	private TimeSpan Elapsed => _now - new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero);
+	private TimeSpan Elapsed => _elapsed;
+
+	public override long TimestampFrequency => TimeSpan.TicksPerSecond;
+
+	public override long GetTimestamp()
+	{
+		lock (_gate)
+		{
+			return _elapsed.Ticks;
+		}
+	}
+
+	/// <summary>Moves the wall clock without moving the timestamp or firing any timer.</summary>
+	public void SetWallClock(TimeSpan by)
+	{
+		lock (_gate)
+		{
+			_now += by;
+		}
+	}
 
 	public override DateTimeOffset GetUtcNow()
 	{
@@ -42,6 +64,7 @@ internal sealed class ManualClock : TimeProvider
 		lock (_gate)
 		{
 			_now += by;
+			_elapsed += by;
 			due = _timers.Where(t => t.Due <= Elapsed).OrderBy(t => t.Due).ToList();
 			foreach (var t in due)
 			{
