@@ -90,6 +90,17 @@ public class StateBlockTests
 	}
 
 	[Fact]
+	public void Carries_matches_only_the_same_trailing_pin()
+	{
+		var body = PanelBody("plain text");
+
+		Assert.True(PanelCodec.Carries(body, RealPin));
+		Assert.False(PanelCodec.Carries(body, ForgedPin));
+		Assert.False(PanelCodec.Carries(body, RealPin with { PinnedAtSha = "other" }));
+		Assert.False(PanelCodec.Carries(PerPersonaBody($"`{QuotedPin}`"), ForgedPin)); // a quote is not a pin
+	}
+
+	[Fact]
 	public void Trailing_skips_blank_lines_and_crlf_and_stops_at_text()
 	{
 		Assert.Equal("abc", StateBlock.Trailing("x\r\n\r\n<!-- pg-a:1:abc -->\r\n\r\n<!-- pg-b:1:d -->\r\n", "<!-- pg-a:1:"));
