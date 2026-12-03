@@ -36,10 +36,10 @@ missing-key failures) are tested. The shape:
   `ProviderConfig.ApiKeyEnv`.
 - **Diff-tier** personas → a single typed `GetResponseAsync<Findings>` call (JSON
   schema in, deserialized findings out — no prose scraping).
-- **Agent-tier** personas (the contrarian) → the same client with
-  `.UseFunctionInvocation()` plus three read-only `AIFunction`s (`read_file`,
-  `grep`, `glob`) sandboxed to the checkout. `FunctionInvokingChatClient` runs the
-  tool loop — this is what makes a separate agent harness unnecessary.
+- **Agent-tier** personas are retired (decision in #114): `"tier": "agent"` now
+  decodes to the diff tier with a validation warning, and the read-only repo tools
+  (`RepoTools`) and their tool loop are deleted in the following release. Context a
+  reviewer needs beyond the diff is attached by the core instead.
 - Findings map straight onto the core's `Finding` / `PersonaReview`, rendered by the
   existing `CommentRenderer`.
 - The pure `FindingsParser` (in the core) turns the model's text into `Finding`s;
@@ -239,5 +239,3 @@ board by the same author:
   shell) can publish Native AOT; swap the reflection-based `ConfigIo` over.
 - **Priority: P2** — secret handling: keys stay in env/secret stores, never in
   committed config; redact in logs.
-- **Priority: P3** — prompt-injection posture for agent-tier reviewers (read-only,
-  checkout-sandboxed tools; no network/secret access from tools).

@@ -71,7 +71,7 @@
     "modelId": "~openai/gpt-luna-latest"
   },
   "comment": "panel",
-  "_comment": "Panel: seedAndAuto - the curated seed (Architect, Bug Hunter, Contrarian) always runs; the orchestrator adds diff-specific reviewers up to the cap of 4, so it now has one slot rather than two. The Contrarian is enabled deliberately as the baseline for whether a panel can catch a change that should not be happening at all (docs/feature-specs/auto-panel/spec.md, \"Trajectory\"): it is diff-tier here, not the built-in agent tier, because agent tier grants repo tools and this question does not need them. Comment: panel - one deduplicated, lens-attributed comment for the whole panel. Conversation: reconcile + a mention gate.",
+  "_comment": "Panel: seedAndAuto - the curated seed (Architect, Bug Hunter, Contrarian) always runs; the orchestrator adds diff-specific reviewers up to the cap of 4, so it now has one slot rather than two. The Contrarian is enabled deliberately as the baseline for whether a panel can catch a change that should not be happening at all (docs/feature-specs/auto-panel/spec.md, \"Trajectory\"): it runs at the diff tier, as every persona does now that the agent tier is retired. Comment: panel - one deduplicated, lens-attributed comment for the whole panel. Conversation: reconcile + a mention gate.",
   "personaModel": {
     "provider": "openrouter",
     "modelId": "~openai/gpt-luna-latest"

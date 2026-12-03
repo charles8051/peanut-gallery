@@ -12,7 +12,7 @@ type: feature-spec
 |--------------|--------------|
 | Author       | Charles Lee  |
 | Created      | 2026-07-02   |
-| Last Updated | 2026-07-02   |
+| Last Updated | 2026-12-02   |
 
 ## Purpose
 
@@ -67,8 +67,10 @@ maps it into a persona, and **pre-fills the editor for the user to confirm** —
 step, never a silent bulk slurp:
 - **First-class: Claude Code subagent** (`.claude/agents/<name>.md` — YAML frontmatter
   `name` / `description` / optional `model` / `tools`, plus a markdown system-prompt body).
-  Structured and common; maps cleanly (body → `systemPrompt`, `tools` present → agent tier,
-  `model` → a provider/model pick, `name` → `name`).
+  Structured and common; maps cleanly (body → `systemPrompt`, `model` → a provider/model
+  pick, `name` → `name`). A `tools` key is **ignored**, and the import report says so:
+  every persona reviews at the diff tier now that the agent tier is retired (decision in
+  #114), so tools have nothing to map to.
 - **Generic: any markdown / text file** → content becomes the `systemPrompt`; the rest is
   filled in the editor.
 

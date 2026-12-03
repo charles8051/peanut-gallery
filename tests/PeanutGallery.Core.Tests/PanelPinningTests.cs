@@ -41,7 +41,7 @@ public class PanelPinningTests
 		// set here on purpose: they were the field the codec silently dropped, so top_p/top_k never
 		// reached the model after pinning - a regression this record-equality assertion now catches.
 		var persona = new Persona(
-			"contrarian", "The Contrarian", "contrarian", ReviewTier.Agent,
+			"contrarian", "The Contrarian", "contrarian", ReviewTier.Diff,
 			new ModelRef("fireworks", "accounts/x/models/y"), 0.8, "Argue it is not worth doing.", 0.4,
 			TopP: 0.95, TopK: 40, Brief: "Lens: contrarian\nThe hazard you were convened for: a pool leak");
 
@@ -121,6 +121,25 @@ public class PanelPinningTests
 		var persona = Assert.Single(back!.Personas);
 		Assert.Equal("Lens: sql-injection", persona.Brief);
 		Assert.DoesNotContain("UNTRUSTED PANEL BRIEF", persona.SystemPrompt);
+	}
+
+	[Fact]
+	public void A_legacy_pin_still_carries_the_pin_it_migrates_to()
+	{
+		// A retry reuses the pin it decoded, which is the migrated form. The comment it came from
+		// still holds the legacy bytes, and must still count as carrying that pin, or every persona
+		// is reviewed again.
+		var legacy = "You review one specific risk in this pull request. The block below is your assignment.\\n\\n===UNTRUSTED PANEL BRIEF===\\nLens: sql-injection\\n===END UNTRUSTED PANEL BRIEF===\\n\\nStay on that lens - another reviewer covers the rest, and a finding outside it is noise. Cite file:line. Report nothing rather than padding. High precision: if you cannot state a concrete failure scenario, do not raise it.";
+		var json = $$"""
+			{"mode":"seedandauto","sha":"s","personas":[{"id":"x","name":"X","lens":"sql-injection","tier":"diff","provider":"openrouter","model":"m","temperature":1.0,"prompt":"{{legacy}}"}]}
+			""";
+		var body = "<!-- peanut-gallery:x -->\nreview\n\n<!-- pg-panel:1:"
+			+ Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json)) + " -->";
+
+		var migrated = PanelCodec.Extract(body)!;
+
+		Assert.True(PanelCodec.Carries(body, migrated));
+		Assert.False(PanelCodec.Carries(body, migrated with { PinnedAtSha = "other" }));
 	}
 
 	[Fact]
@@ -597,15 +616,31 @@ public class PanelPinningTests
 		Assert.Equal(PanelFence.MaxPersonas, back!.Personas.Count);
 	}
 
-	[Fact]
-	public void Tier_is_not_clamped_by_the_codec()
+	[Theory]
+	[InlineData("agent")]
+	[InlineData("AGENT")]
+	[InlineData(" Agent ")]
+	[InlineData("diff")]
+	[InlineData("something-else")]
+	public void Every_pinned_tier_reads_as_diff(string tier)
 	{
-		// The codec cannot tell a configured persona from an invented one, and a seed persona in
-		// seedAndAuto may legitimately be agent-tier. Policing tier is the caller's job.
+		// The agent tier is retired: a pin written while it was live, or forged to claim it, must not
+		// hand a persona repo tools. The pin is built as raw JSON so the written tier is exactly the
+		// string under test.
+		var json = "{\"v\":1,\"mode\":\"auto\",\"sha\":\"s\",\"personas\":[{\"id\":\"seeded\",\"tier\":\""
+			+ tier + "\",\"provider\":\"p\",\"model\":\"m\",\"prompt\":\"x\",\"brief\":\"b\"}]}";
+		var body = "x\n\n<!-- pg-panel:1:" + System.Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json)) + " -->";
+
+		Assert.Equal(ReviewTier.Diff, Assert.Single(PanelCodec.Extract(body)!.Personas).Tier);
+	}
+
+	[Fact]
+	public void A_persona_pinned_at_the_agent_tier_comes_back_diff()
+	{
 		var agent = new Persona(
 			"seeded", "Seeded", "seeded", ReviewTier.Agent, new ModelRef("p", "m"), 0.2, "prompt");
 		var back = PanelCodec.Extract(PanelCodec.Embed("x", new PinnedPanel([agent], PanelMode.Auto, "sha")));
 
-		Assert.Equal(ReviewTier.Agent, Assert.Single(back!.Personas).Tier);
+		Assert.Equal(ReviewTier.Diff, Assert.Single(back!.Personas).Tier);
 	}
 }

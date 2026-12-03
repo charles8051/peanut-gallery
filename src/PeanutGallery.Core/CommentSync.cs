@@ -58,7 +58,7 @@ public static class CommentSync
 			var match = marker is null
 				? null
 				: existing.FirstOrDefault(c =>
-					CommentTrust.CarriesState(c) && c.Body.Contains(marker, StringComparison.Ordinal));
+					CommentTrust.CarriesState(c) && IsMarked(c.Body, marker));
 
 			plan.Add(match is null
 				? new CommentUpsert(UpsertAction.Create, null, body)
@@ -81,6 +81,12 @@ public static class CommentSync
 			? firstLine
 			: null;
 	}
+
+	/// <summary>
+	/// True when <paramref name="marker"/> is this body's own marker line. A marker elsewhere in the
+	/// body is text: review text keeps <c>&lt;</c> inside code spans, so it can quote another comment's.
+	/// </summary>
+	public static bool IsMarked(string body, string marker) => MarkerOf(body) == marker;
 
 	/// <summary>The persona id inside a comment's marker (<c>&lt;!-- peanut-gallery:&lt;id&gt; --&gt;</c>), else null.</summary>
 	public static string? PersonaIdOf(string body)

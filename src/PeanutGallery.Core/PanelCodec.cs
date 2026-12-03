@@ -27,6 +27,14 @@ public static class PanelCodec
 	public static string Embed(string visibleMarkdown, PinnedPanel panel) =>
 		visibleMarkdown.TrimEnd() + "\n\n" + Open + ToBase64Json(panel) + Close;
 
+	/// <summary>
+	/// True when this body's trailing pin is <paramref name="panel"/>. Both are compared as decoded
+	/// and re-encoded, so a pin written before a format migration still matches its migrated self.
+	/// Two pins can share a head SHA, so the SHA alone does not tell one panel from the next.
+	/// </summary>
+	public static bool Carries(string commentBody, PinnedPanel panel) =>
+		Extract(commentBody) is { } carried && ToBase64Json(carried) == ToBase64Json(panel);
+
 	/// <summary>The pinned panel in this body, or null if there is none / it is unreadable.</summary>
 	/// <remarks>Read only from the trailing block <see cref="Embed"/> writes (<see cref="StateBlock"/>):
 	/// a pin quoted inside review text is not a pin.</remarks>
@@ -156,7 +164,9 @@ public static class PanelCodec
 				id!,
 				FindingsParser.GetString(el, "name") ?? id!,
 				lens,
-				ParseTier(FindingsParser.GetString(el, "tier")),
+				// Every pinned tier reads as diff, a pin written while "agent" was live included
+				// (TierRetirement). The written "tier" key is kept so older readers still parse it.
+				ReviewTier.Diff,
 				new ModelRef(
 					FindingsParser.GetString(el, "provider") ?? string.Empty,
 					FindingsParser.GetString(el, "model") ?? string.Empty),
@@ -181,10 +191,8 @@ public static class PanelCodec
 
 		// A pin is text living in a PR comment, so it is only ever as trustworthy as the comment
 		// it came from - and it bypasses PanelFence, which only ever saw the orchestrator's
-		// output. Bound the cost here on READ. Tier is deliberately NOT clamped at this layer:
-		// a seed persona in seedAndAuto may legitimately be agent-tier by an operator's choice,
-		// and this codec cannot tell a configured persona from an invented one. The caller can
-		// (see ReviewRunner.ResolvePanelAsync), so that is where tier is policed.
+		// output. Bound the cost here on READ. Tier needs no bound: every persona above decodes
+		// to the diff tier.
 		if (personas.Count > PanelFence.MaxPersonas)
 		{
 			personas = personas.GetRange(0, PanelFence.MaxPersonas);
@@ -203,11 +211,6 @@ public static class PanelCodec
 		"seedandauto" => PanelMode.SeedAndAuto,
 		_ => PanelMode.Fixed,
 	};
-
-	private static ReviewTier ParseTier(string? value) =>
-		string.Equals(value?.Trim(), "agent", StringComparison.OrdinalIgnoreCase)
-			? ReviewTier.Agent
-			: ReviewTier.Diff;
 
 	private static double? GetDouble(JsonElement el, string name) =>
 		el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.Number && v.TryGetDouble(out var d)

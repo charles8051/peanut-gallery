@@ -95,27 +95,26 @@ runs:
   # own improvements. A deliberate trade, not a side effect to discover later.
   #
   # To rebuild from source instead, revert to 'Dockerfile'.
-  # Built from commit 77a149d, step 2 of the sequence above. Provenance, recorded on
-  # 2026-12-02:
-  #   `docker buildx imagetools inspect :main` -> Digest sha256:0fb77336...,
-  #   MediaType application/vnd.oci.image.index.v1+json
-  #   package version 1684862321, created 2026-12-02T23:12:25Z
-  #   tags ["77a149d50d76c74dfe62bd7edb2daf7494c0dd72", "main"]
+  # Built from commit 2cd7dcf, step 2 of the sequence above. Provenance, recorded on
+  # 2026-12-03:
+  #   GitHub Packages version 1685943843, digest sha256:70d51c1c...,
+  #   created 2026-12-03T03:30:43Z
+  #   tags ["2cd7dcfae346c3133770353bb47fa817c30415ae", "main"]
   # Both tags on one version is the check: it is simultaneously what :main resolves to
-  # and the build of 77a149d, with no second candidate. That commit is "fix(workflow):
-  # only comments the action acts on join the review concurrency group (#89)", the tip
-  # of main, with Build Image success on the push.
+  # and the build of 2cd7dcf, with no second candidate. That commit is "Merge pull
+  # request #123", the tip of main, with Build Image success on the push.
   #
-  # What this bump moves: between the previous pin's build (025b55c) and 77a149d,
-  # `git log -- src action Dockerfile action.yml` names #92 (the `model` input and
-  # `--model` flag), #98 (diff paths read from marker lines, quoting decoded) and #89
-  # (a comment in GitHubEventGuard; the behaviour change is in the workflow). #101 is the
-  # previous pin bump.
+  # What this bump moves: between the previous pin's build (77a149d) and 2cd7dcf,
+  # `git log -- src action Dockerfile action.yml` names #119 (the panel pin and panel
+  # session read only from their own trailing blocks and comment mode) and #123 (the
+  # comment modes coexist on one PR, a newly planned panel starts over, reserved persona
+  # ids, and a comment matched only by its first-line marker). #106 is the previous pin
+  # bump.
   #
   # The digest is the INDEX digest (application/vnd.oci.image.index.v1+json), not either
   # per-platform manifest under it. That is what `docker buildx imagetools inspect
   # <tag>` reports as `Digest:`, and what the previous pin used.
-  image: 'docker://ghcr.io/charles8051/peanut-gallery@sha256:0fb773362d082faae2c85058cbd0f638f258d88d05ac75209c9c1bb9d5f3cb3d'
+  image: 'docker://ghcr.io/charles8051/peanut-gallery@sha256:70d51c1cdfbd28a4b674a0c90ac3f5bcf28eb63820b0939e5a7f24028ffeb616'
   env:
     GITHUB_TOKEN: ${{ inputs.github-token }}
     OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
