@@ -58,6 +58,12 @@ Each phase ships on its own and gates the next.
       commit status, that the main workflow's status and comments are unchanged, and how often the two ledger writes
       collide.
 
+### Phase 1b: Open questions
+
+- [x] The record persona's `systemPrompt` carries the open-questions rule ([[decision-record-review-adr/D10]]).
+- [x] `record-review.yml`'s `paths:` adds `docs/feature-specs/**/spec.md` and `docs/service-specs/**/spec.md`.
+- [ ] Phase 2's case set gains an open question with a known answer in the repository, planted in a spec.
+
 ### Phase 2: Planted-defect evaluation
 
 - [ ] `PromptSet` gains the doctrine: the proportionality clause, the protocol's empty-list line, and the verification

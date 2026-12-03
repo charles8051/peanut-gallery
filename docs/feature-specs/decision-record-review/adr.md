@@ -205,3 +205,41 @@ superseding text risks leaking what the model is asked to find.
 
 The harness needs the doctrine as a member of `PromptSet` ([[eval-harness-adr/D2]]), with a byte-identical default,
 before a doctrine arm can run.
+
+## Decision 10: The record reviewer answers or sharpens open questions
+
+**Amends [[decision-record-review-adr/D4]] and the path set in [[decision-record-review-adr/D2]].** The record doctrine
+gains a seventh rule, and the record workflow also runs on feature and service specs.
+
+The exploration [[decision-record-review]] listed "an answer, or a sharper version, of a question in the record's open
+questions" as one of a record review's useful outputs. D4 left it out. In this repository, open questions live in a
+feature's `spec.md`, not its `adr.md`, so the record reviewer never saw them.
+
+The rule. An open question in the diff of a decision record or a spec is a finding only when the reviewer does one of
+these:
+
+- **Answers it**, naming the evidence: code, another decision, or a measurement in the repository, quoted.
+- **Sharpens it** into a question with an observable answer, naming what would settle it.
+- **Shows it is already answered** elsewhere in the repository, quoting where.
+
+An answer without evidence is not a finding. An alternative offered as an answer meets D4's first rule: it names the
+condition under which it wins. In a spec, the reviewer reviews only the open questions section. The rest of a spec is
+a living document and stays with the code panel.
+
+The record workflow's `paths:` adds `docs/feature-specs/**/spec.md` and `docs/service-specs/**/spec.md`. The workflow
+then runs on most feature pull requests. That is acceptable only at the diff tier, where a record run cost about as
+much as one code persona on #110: 5k input tokens. An agent-tier record run on every feature pull request is not. The `ignoreGlobs` that keep `src/**` and `tests/**` out of the record
+reviewer's diff are unchanged.
+
+Verification ([[decision-record-review-adr/D5]]) applies as written. An answer whose quoted evidence the code or the
+record contradicts is refuted.
+
+**Alternatives.** A separate open-questions persona in the record config was considered. It would split one turn into
+two for most record pull requests and duplicate the record doctrine in a second prompt. It wins if the two kinds of
+finding interfere: if adding this rule measurably lowers the record reviewer's hit rate on D9's planted defects.
+
+Leaving specs out of the path set and reviewing only open questions inside `adr.md` was considered. No record in this
+repository has an open questions section, so it would change nothing.
+
+**Revisit when** more than half of open-question findings on a sample of pull requests are answered by the author
+with "not yet known" or an equivalent. The rule is then producing speculation, not answers.
