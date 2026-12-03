@@ -58,9 +58,14 @@ Each phase ships on its own and gates the next.
       Record review: median 6,744 input tokens per run, median slowest persona 4.5 s. Over the 13 diff-tier runs only,
       the median is 2,810. Code review: median 12,462 per run, 7.7 s. The record median is about half the code median,
       under the four-times bar in the cost requirement. The highest record runs, up to 386,944 tokens, were all at the agent tier.
-- [ ] Before enabling, a test pull request that changes code and a record confirms that the record workflow posts no
+- [x] Before enabling, a test pull request that changes code and a record confirms that the record workflow posts no
       commit status, that the main workflow's status and comments are unchanged, and how often the two ledger writes
-      collide.
+      collide. Run on 2026-12-03 as #127. The record run set `commit-status: false`, and the only statuses on the head
+      were the main review's. The main panel posted its comment and status as usual. The ledger writes collided on the
+      first push: the main run's comment snapshot predated the record run's ledger, so it posted a second ledger
+      comment that readers never see (#128). Of three planted defects, the record reviewer found the conflict with
+      Decision 2 only. The code panel found that conflict and the false `MaxPersonas` value. Neither reported the
+      missing alternatives or falsifier.
 
 ### Phase 1b: Open questions
 
