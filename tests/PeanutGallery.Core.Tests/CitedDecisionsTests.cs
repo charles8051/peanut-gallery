@@ -171,6 +171,23 @@ public class CitedDecisionsTests
 	}
 
 	[Fact]
+	public void The_list_of_unattached_decisions_is_bounded_however_many_the_code_cites()
+	{
+		var cited = Enumerable.Range(1, 500).Select(i => Id($"nope-adr-{i}/D1")).ToList();
+		var r = CitedDecisions.Resolve(cited, new DecisionLibrary([], []));
+
+		var block = r.PromptBlock();
+		var list = block[block.IndexOf("Cited but not attached:\n", System.StringComparison.Ordinal)..];
+		var lines = list.Split('\n', System.StringSplitOptions.RemoveEmptyEntries)[1..];
+		var listed = lines[..^1];
+
+		Assert.True(Encoding.UTF8.GetByteCount(string.Concat(listed.Select(l => l + "\n")))
+			<= CitedDecisions.MaxUnattachedListBytes);
+		Assert.NotEmpty(listed);
+		Assert.Equal($"- and {500 - listed.Length} more not listed, to keep this block within its budget", lines[^1]);
+	}
+
+	[Fact]
 	public void An_offline_block_says_it_read_the_checkout()
 	{
 		var r = CitedDecisions.Resolve([Id("pay-adr/D1"), Id("pay-adr/D99")], Library(Pay) with { FromBaseRevision = false });

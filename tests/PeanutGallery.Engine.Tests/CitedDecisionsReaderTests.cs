@@ -300,6 +300,21 @@ public class CitedDecisionsReaderTests
 	}
 
 	[Fact]
+	public async Task A_file_the_pull_request_adds_with_an_existing_id_does_not_hide_the_doc_on_the_base()
+	{
+		// The pull request adds docs/a.md declaring pay-adr, which sorts before the real docs/pay.md.
+		// docs/a.md is not on the base; docs/pay.md is, and holds the cited decision.
+		var repo = new Repo().Both("docs/pay.md", Doc("pay-adr", Decision(1, "On the base")));
+		repo.Checkout["docs/a.md"] = Doc("pay-adr", Decision(1, "Added by the change"));
+
+		var resolved = await ResolveAsync(repo, "pay-adr/D1");
+
+		var attached = Assert.Single(resolved.Attached);
+		Assert.Contains("On the base", attached.Section.Text);
+		Assert.Empty(resolved.Unattached);
+	}
+
+	[Fact]
 	public async Task Two_files_declaring_one_id_resolve_to_the_first_path_in_ordinal_order()
 	{
 		var repo = new Repo()

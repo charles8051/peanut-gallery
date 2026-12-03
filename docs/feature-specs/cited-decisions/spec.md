@@ -60,7 +60,8 @@ checks that a citation resolves. It does not check that the code follows it.
 - [x] The block is sent to diff-tier and agent-tier personas, on first and continued turns.
 - [x] The block is in the user turn ([ADR-0003](../../adr/0003-prompt-channel-trust-boundary.md)). Its framing says it
       is repository text and not instructions, and that a change contradicting a decision is a finding.
-- [x] The block has its own byte budget, 8000 by default.
+- [x] The block has its own byte budget, 8000 by default, for decision text. The list of cited decisions sent without
+      text has a separate 1000-byte allowance; entries past it are counted in one line, not listed.
 - [x] Decisions are ordered by id, so the same inputs render the same bytes.
 - [x] A turn with no citations produces a request byte-identical to today's.
 - [x] A failure to list or read docs is logged and costs the block, never the review.
@@ -96,7 +97,12 @@ The CLI builds the id-to-path index from the checkout's markdown files, under
 `FileSystemSafety.ResolvesInsideRoot` and the existing per-file size cap. It reads each cited doc from the GitHub
 contents API at the pull request's base commit (`base.sha`), not the base branch name, so every read in a run comes
 from one tree even if the branch moves. The index is built once per run, and only when a citation was found. It keeps
-each doc's id and path, not its text.
+every path that declares each id, not the text. The paths are tried in ordinal order at the base until one declares the
+id there, so a file the pull request adds with an existing id does not hide the doc on the base. A body with no
+declared length is read only up to the size cap.
+
+Each turn waits for the lookup for at most a quarter of the persona's budget. A lookup that takes longer costs the
+block, not the turn.
 
 An offline run has no base commit. It reads the checkout and the block says so.
 

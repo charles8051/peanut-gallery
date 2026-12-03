@@ -123,6 +123,11 @@ public sealed record ReviewRunResult(IReadOnlyList<PersonaResult> Personas, stri
 /// context. A smaller retry from the shrink ladder renders a subset of the same library. Null, or a
 /// null answer, means no decisions block; a throw is logged and costs the block, never the turn.
 /// </param>
+/// <param name="DecisionsBudget">
+/// How long one turn waits for <paramref name="DecisionsSource"/> before going on without the block.
+/// Shorter than the persona's own budget, so a slow lookup costs the block and never the turn.
+/// Defaults to a quarter of <paramref name="PersonaBudget"/>.
+/// </param>
 public sealed record ReviewRunRequest(
     PeanutConfig Config,
     string ConfigRepo,
@@ -141,7 +146,8 @@ public sealed record ReviewRunRequest(
     TimeSpan? PersonaBudget = null,
     Diff? Baseline = null,
     Func<string, CancellationToken, Task<Diff>>? PriorBaselineSource = null,
-    Func<IReadOnlyList<DecisionId>, CancellationToken, Task<DecisionLibrary?>>? DecisionsSource = null);
+    Func<IReadOnlyList<DecisionId>, CancellationToken, Task<DecisionLibrary?>>? DecisionsSource = null,
+    TimeSpan? DecisionsBudget = null);
 
 /// <summary>
 /// The reusable review-orchestration shell: fold a config panel + an anchored PR (head SHA +
@@ -424,7 +430,8 @@ public static class ReviewRunner
             // Cited decisions are read for the turn's largest form, before any shrink: a reduced
             // request rescans what it sends and renders a subset of the same library, so a retry
             // never needs a read of its own.
-            var decisions = await ReadDecisionsAsync(req, persona, filtered.Diff, context, log, token);
+            var decisions = await ReadDecisionsAsync(
+                req, persona, filtered.Diff, context, req.DecisionsBudget ?? budget / 4, log, token);
 
             ReviewRequest Build(FilteredDiff fd, ContextSelection? ctx) => SessionPlanner.Advance(
                 persona, repo, prior, fd.Diff, req.HeadSha, fd.Omitted, newComments,
@@ -698,10 +705,12 @@ public static class ReviewRunner
     /// The decision library for one turn, or null for no block. Only a turn whose request cites
     /// something asks the source. Any failure but this turn's own cancellation is logged and costs
     /// the block: the decisions are an enhancement, and a review without them is still a review.
+    /// The wait is boxed to <paramref name="lookupBudget"/>, so a lookup that outlasts it - a large
+    /// checkout to index, slow base reads - is such a failure rather than the turn's deadline.
     /// </summary>
     private static async Task<DecisionLibrary?> ReadDecisionsAsync(
         ReviewRunRequest req, Persona persona, Diff diff, ContextSelection? context,
-        Action<string>? log, CancellationToken token)
+        TimeSpan lookupBudget, Action<string>? log, CancellationToken token)
     {
         if (req.DecisionsSource is null)
         {
@@ -716,7 +725,7 @@ public static class ReviewRunner
 
         try
         {
-            var library = await req.DecisionsSource(cited, token);
+            var library = await TimeBox.RunAsync(t => req.DecisionsSource(cited, t), lookupBudget, token);
             if (library is not null)
             {
                 log?.Invoke($"[{persona.Id}] code cites {cited.Count} decision(s); attaching them from " +

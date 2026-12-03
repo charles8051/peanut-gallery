@@ -122,7 +122,8 @@ internal sealed class GitHubClient : IDisposable
 	/// path does not exist there. Every path segment and the ref are escaped: the path comes from
 	/// the checkout of the pull request under review, so it is only a path by convention, and
 	/// interpolated raw it could name a different endpoint. A file GitHub says is larger than
-	/// <paramref name="maxBytes"/> is not downloaded, and answers null as a missing one does.
+	/// <paramref name="maxBytes"/> is not downloaded, and one that turns out larger while it is read
+	/// stops there; both answer null as a missing one does.
 	/// </summary>
 	public async Task<byte[]?> GetFileBytesAsync(
 		string owner, string repo, string path, string gitRef, long maxBytes, CancellationToken ct = default)
@@ -144,8 +145,9 @@ internal sealed class GitHubClient : IDisposable
 			return null;
 		}
 
-		var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
-		return bytes.Length > maxBytes ? null : bytes;
+		// Content-Length is not always sent, so the cap holds while the body is read as well.
+		await using var body = await resp.Content.ReadAsStreamAsync(ct);
+		return await Engine.BoundedRead.ReadAsync(body, maxBytes, ct);
 	}
 
 	/// <summary>

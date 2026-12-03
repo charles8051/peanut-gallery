@@ -83,6 +83,10 @@ public sealed record CitedDecisions(
 	/// <summary>The block's own budget in UTF-8 bytes, separate from the diff's and the context's.</summary>
 	public const int DefaultMaxBytes = 8000;
 
+	/// <summary>The UTF-8 bytes the list of decisions sent without text may take, on top of the
+	/// sections' budget. Entries past it are counted, not listed.</summary>
+	public const int MaxUnattachedListBytes = 1000;
+
 	public static CitedDecisions Empty { get; } = new([], []);
 
 	public bool IsEmpty => Attached.Count == 0 && Unattached.Count == 0;
@@ -272,8 +276,10 @@ public sealed record CitedDecisions(
 	/// when nothing is cited, so a turn without citations is byte-identical to one before this
 	/// feature existed.
 	///
-	/// <para><paramref name="maxBytes"/> budgets the sections. The framing and the list of
-	/// decisions sent without text are outside it; the list is bounded by what the code cites.</para>
+	/// <para><paramref name="maxBytes"/> budgets the sections. The list of decisions sent without
+	/// text has its own allowance, <see cref="MaxUnattachedListBytes"/>: entries that do not fit it
+	/// are counted in one closing line rather than listed, so the citations a change adds cannot
+	/// grow the block without bound. Only the fixed framing is outside both.</para>
 	/// </summary>
 	public string PromptBlock(int maxBytes = DefaultMaxBytes)
 	{
@@ -308,9 +314,26 @@ public sealed record CitedDecisions(
 		if (fitted.Unattached.Count > 0)
 		{
 			sb.Append("\nCited but not attached:\n");
+			var listed = 0;
+			var spent = 0;
 			foreach (var u in fitted.Unattached)
 			{
-				sb.Append("- `").Append(u.Id).Append("`: ").Append(Reason(u.Reason)).Append('\n');
+				var line = $"- `{u.Id}`: {Reason(u.Reason)}\n";
+				var cost = Bytes(line);
+				if (spent + cost > MaxUnattachedListBytes)
+				{
+					break;
+				}
+
+				sb.Append(line);
+				spent += cost;
+				listed++;
+			}
+
+			if (listed < fitted.Unattached.Count)
+			{
+				sb.Append("- and ").Append(fitted.Unattached.Count - listed)
+					.Append(" more not listed, to keep this block within its budget\n");
 			}
 		}
 

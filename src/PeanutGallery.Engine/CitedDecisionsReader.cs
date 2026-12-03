@@ -37,7 +37,7 @@ public sealed class CitedDecisionsReader
 	private readonly string? _baseRevision;
 	private readonly Action<string>? _log;
 	private readonly CancellationToken _lifetime;
-	private readonly Lazy<Task<IReadOnlyDictionary<string, string>?>> _index;
+	private readonly Lazy<Task<IReadOnlyDictionary<string, IReadOnlyList<string>>?>> _index;
 	private readonly ConcurrentDictionary<(string Path, string? Revision), Lazy<Task<string?>>> _reads = new();
 
 	public CitedDecisionsReader(
@@ -54,7 +54,7 @@ public sealed class CitedDecisionsReader
 		_baseRevision = string.IsNullOrEmpty(baseRevision) ? null : baseRevision;
 		_log = log;
 		_lifetime = lifetime;
-		_index = new Lazy<Task<IReadOnlyDictionary<string, string>?>>(BuildIndexAsync);
+		_index = new Lazy<Task<IReadOnlyDictionary<string, IReadOnlyList<string>>?>>(BuildIndexAsync);
 	}
 
 	/// <summary>
@@ -94,19 +94,28 @@ public sealed class CitedDecisionsReader
 
 				foreach (var docId in missing)
 				{
-					ct.ThrowIfCancellationRequested();
-					if (!index.TryGetValue(docId, out var path)
-						|| await ReadOnceAsync(path, _baseRevision).WaitAsync(ct) is not { } text)
+					if (!index.TryGetValue(docId, out var paths))
 					{
 						continue;
 					}
 
-					// The path the checkout gives this id can hold a different doc on the base. That
-					// doc does not stand in for the cited one.
-					var doc = DecisionDocument.Parse(path, text);
-					if (string.Equals(doc.Id, docId, StringComparison.Ordinal))
+					// Every checkout path that declares the id, in order, until one declares it on the
+					// base too. A path can hold a different doc on the base, or none: a pull request
+					// that adds a file declaring an existing id must not hide the doc that has it.
+					foreach (var path in paths)
 					{
-						docs[docId] = doc;
+						ct.ThrowIfCancellationRequested();
+						if (await ReadOnceAsync(path, _baseRevision).WaitAsync(ct) is not { } text)
+						{
+							continue;
+						}
+
+						var doc = DecisionDocument.Parse(path, text);
+						if (string.Equals(doc.Id, docId, StringComparison.Ordinal))
+						{
+							docs[docId] = doc;
+							break;
+						}
 					}
 				}
 			}
@@ -120,21 +129,20 @@ public sealed class CitedDecisionsReader
 	}
 
 	private DecisionLibrary Library(
-		SortedDictionary<string, DecisionDocument> docs, IReadOnlyDictionary<string, string> index) =>
+		SortedDictionary<string, DecisionDocument> docs, IReadOnlyDictionary<string, IReadOnlyList<string>> index) =>
 		new([.. docs.Values], [.. index.Keys], FromBaseRevision: _baseRevision is not null);
 
 	/// <summary>
-	/// Every doc id the checkout declares in frontmatter, to the path that declares it. Paths are
-	/// taken in ordinal order and the first to declare an id keeps it, so the index does not depend
-	/// on the order the filesystem lists them in. Null when the listing fails, which is logged once
+	/// Every doc id the checkout declares in frontmatter, to every path that declares it, in ordinal
+	/// order so the index does not depend on the order the filesystem lists them in. Null when the listing fails, which is logged once
 	/// and then answers every turn of the run.
 	/// </summary>
-	private async Task<IReadOnlyDictionary<string, string>?> BuildIndexAsync()
+	private async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>?> BuildIndexAsync()
 	{
 		try
 		{
 			var paths = await _list(_lifetime);
-			var index = new SortedDictionary<string, string>(StringComparer.Ordinal);
+			var index = new SortedDictionary<string, IReadOnlyList<string>>(StringComparer.Ordinal);
 			foreach (var path in paths.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
 			{
 				// Read at the checkout, whatever the base: the index is what the pull request's own
@@ -144,7 +152,7 @@ public sealed class CitedDecisionsReader
 				var text = await _read(path, null, _lifetime);
 				if (text is not null && DecisionDocument.Parse(path, text).Id is { } id)
 				{
-					index.TryAdd(id, path);
+					index[id] = index.TryGetValue(id, out var earlier) ? [.. earlier, path] : [path];
 				}
 			}
 

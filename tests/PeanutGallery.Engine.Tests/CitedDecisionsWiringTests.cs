@@ -67,15 +67,20 @@ public class CitedDecisionsWiringTests
 		}
 	}
 
-	private static async Task<(ReviewRunResult Run, Capturing Reviewer, List<string> Log)> RunAsync(
-		Diff diff, Source? source, ReviewTier tier = ReviewTier.Diff)
+	private static Task<(ReviewRunResult Run, Capturing Reviewer, List<string> Log)> RunAsync(
+		Diff diff, Source? source, ReviewTier tier = ReviewTier.Diff) =>
+		RunWithAsync(diff, source is null ? null : source.ReadAsync, tier);
+
+	private static async Task<(ReviewRunResult Run, Capturing Reviewer, List<string> Log)> RunWithAsync(
+		Diff diff, Func<IReadOnlyList<DecisionId>, CancellationToken, Task<DecisionLibrary?>>? source,
+		ReviewTier tier = ReviewTier.Diff, TimeSpan? personaBudget = null, TimeSpan? decisionsBudget = null)
 	{
 		var reviewer = new Capturing();
 		var log = new List<string>();
 		var run = await ReviewRunner.RunAsync(
 			new ReviewRunRequest(
 				Config(tier), Repo, "sha1", [], (_, _) => Task.FromResult(diff), reviewer,
-				DecisionsSource: source is null ? null : source.ReadAsync),
+				PersonaBudget: personaBudget, DecisionsSource: source, DecisionsBudget: decisionsBudget),
 			log: m => { lock (log) { log.Add(m); } });
 		return (run, reviewer, log);
 	}
@@ -119,6 +124,22 @@ public class CitedDecisionsWiringTests
 		Assert.Equal(PersonaOutcome.Reviewed, Assert.Single(run.Personas).Outcome);
 		Assert.DoesNotContain(DecisionText, Msg.User(reviewer.First!));
 		Assert.Contains(log, l => l.Contains("contents API down"));
+	}
+
+	[Fact]
+	public async Task A_lookup_that_never_answers_costs_the_block_and_not_the_turn()
+	{
+		// The lookup ignores its token and never completes, as a stalled read can. The turn must go
+		// on without the block once the lookup's budget is spent, well inside the persona's own.
+		var never = new TaskCompletionSource<DecisionLibrary?>();
+
+		var (run, reviewer, log) = await RunWithAsync(
+			Citing, (_, _) => never.Task, personaBudget: TimeSpan.FromSeconds(30),
+			decisionsBudget: TimeSpan.FromMilliseconds(50));
+
+		Assert.Equal(PersonaOutcome.Reviewed, Assert.Single(run.Personas).Outcome);
+		Assert.DoesNotContain(DecisionText, Msg.User(reviewer.First!));
+		Assert.Contains(log, l => l.Contains("could not read the cited decisions"));
 	}
 
 	[Fact]
