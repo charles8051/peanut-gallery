@@ -99,7 +99,9 @@ contents API at the pull request's base commit (`base.sha`), not the base branch
 from one tree even if the branch moves. The index is built once per run, and only when a citation was found. It keeps
 every path that declares each id, not the text. The paths are tried in ordinal order at the base until one declares the
 id there, so a file the pull request adds with an existing id does not hide the doc on the base. A body with no
-declared length is read only up to the size cap.
+declared length is read only up to the size cap. A candidate whose read fails moves on to the next, and a failed
+read is asked again by a later turn. At most 10,000 markdown files are indexed, `docs/` first and then in ordinal
+order, and the CLI logs how many were left out.
 
 Each turn waits for the lookup for at most a quarter of the persona's budget, and never more than half of what is left
 of it; with under a second to wait, the turn skips the lookup. A lookup that takes longer costs the block, not the

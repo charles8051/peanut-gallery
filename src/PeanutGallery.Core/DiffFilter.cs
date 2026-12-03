@@ -31,6 +31,13 @@ public sealed record DiffFilterPolicy(IReadOnlyList<string>? IgnoreGlobs, int? M
 	public int ByteBudget() => MaxBytes ?? DefaultMaxBytes;
 
 	/// <summary>
+	/// This policy with its budget lowered to <paramref name="cap"/>, never raised. A shrink retry
+	/// filters with it so it sends a subset of the first request's files: a cap above the configured
+	/// budget would keep files the first request left out, whose citations were never read.
+	/// </summary>
+	public DiffFilterPolicy CappedAt(int cap) => this with { MaxBytes = Math.Min(cap, ByteBudget()) };
+
+	/// <summary>
 	/// The globs to drop; empty when the config's <c>filter</c> block named none. Never null: a
 	/// partial block such as <c>{"maxBytes": 200000}</c> reaches this constructor with a null
 	/// list from any reflection-based codec, and the filter fold would then take down the review

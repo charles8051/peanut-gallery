@@ -357,6 +357,71 @@ public class CitedDecisionsReaderTests
 		Assert.Empty(resolved.Unattached);
 	}
 
+	/// <summary>A reader over a checkout map whose base reads go through <paramref name="atBase"/>.</summary>
+	private static CitedDecisionsReader ReaderOver(
+		Dictionary<string, string> checkout, Func<string, Task<string?>> atBase) =>
+		new(
+			_ => Task.FromResult<IReadOnlyList<string>>([.. checkout.Keys]),
+			(path, revision, _) => revision is null
+				? Task.FromResult(checkout.TryGetValue(path, out var t) ? t : null)
+				: atBase(path),
+			Base);
+
+	[Fact]
+	public async Task A_candidate_whose_base_read_fails_does_not_stop_the_next_one()
+	{
+		var pay = Doc("pay-adr", Decision(1, "On the base"));
+		var checkout = new Dictionary<string, string> { ["docs/a.md"] = pay, ["docs/pay.md"] = pay };
+		var reader = ReaderOver(checkout, path => path == "docs/a.md"
+			? Task.FromException<string?>(new InvalidOperationException("GitHub API 502"))
+			: Task.FromResult<string?>(pay));
+
+		var library = await reader.ReadAsync([Id("pay-adr/D1")]);
+
+		Assert.NotNull(library);
+		var section = Assert.Single(Assert.Single(library.Documents).Decisions);
+		Assert.Contains("On the base", section.Text);
+	}
+
+	[Fact]
+	public async Task A_read_that_failed_is_asked_again_by_a_later_turn()
+	{
+		var pay = Doc("pay-adr", Decision(1, "On the base"));
+		var checkout = new Dictionary<string, string> { ["docs/pay.md"] = pay };
+		var calls = 0;
+		var reader = ReaderOver(checkout, _ => ++calls == 1
+			? Task.FromException<string?>(new InvalidOperationException("GitHub API 502"))
+			: Task.FromResult<string?>(pay));
+
+		Assert.Null(await reader.ReadAsync([Id("pay-adr/D1")]));
+		var second = await reader.ReadAsync([Id("pay-adr/D1")]);
+
+		Assert.NotNull(second);
+		Assert.Single(second.Documents);
+		Assert.Equal(2, calls);
+	}
+
+	[Fact]
+	public void A_capped_listing_keeps_docs_first_whatever_else_sorts_before_them()
+	{
+		var paths = Enumerable.Range(0, 20).Select(i => $"a/{i:00}.md").Append("docs/pay.md").ToList();
+
+		var kept = CitedDecisionsReader.CapListing(paths, 5, out var dropped);
+
+		Assert.Equal(["docs/pay.md", "a/00.md", "a/01.md", "a/02.md", "a/03.md"], kept);
+		Assert.Equal(16, dropped);
+	}
+
+	[Fact]
+	public void A_capped_listing_does_not_depend_on_listing_order() =>
+		Gen.String[Gen.Char['a', 'e'], 1, 3].Select(s => s + ".md").List[0, 30].Select(Gen.Int[0, 10])
+			.Sample((paths, max) =>
+			{
+				var reversed = Enumerable.Reverse(paths).ToList();
+				return CitedDecisionsReader.CapListing(paths, max, out var d1)
+					.SequenceEqual(CitedDecisionsReader.CapListing(reversed, max, out var d2)) && d1 == d2;
+			});
+
 	[Fact]
 	public async Task Two_files_declaring_one_id_resolve_to_the_first_path_in_ordinal_order()
 	{

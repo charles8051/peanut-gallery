@@ -246,14 +246,16 @@ internal static class Commands
 			}
 
 			found.Add(relative);
-			if (found.Count >= MaxIndexedDocs)
-			{
-				Console.Error.WriteLine($"[decisions] indexing stopped at {MaxIndexedDocs} markdown files");
-				break;
-			}
 		}
 
-		return found;
+		var kept = CitedDecisionsReader.CapListing(found, MaxIndexedDocs, out var dropped);
+		if (dropped > 0)
+		{
+			Console.Error.WriteLine(
+				$"[decisions] indexing {MaxIndexedDocs} of {found.Count} markdown files (docs/ first); {dropped} left out");
+		}
+
+		return kept;
 	}
 
 	/// <summary>One decision document's text from the checkout, or null when it is missing, empty,

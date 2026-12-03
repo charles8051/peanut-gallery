@@ -105,10 +105,24 @@ public sealed class CitedDecisionsReader
 					// Every checkout path that declares the id, in order, until one declares it on the
 					// base too. A path can hold a different doc on the base, or none: a pull request
 					// that adds a file declaring an existing id must not hide the doc that has it.
+					// A read that fails moves on to the next candidate; it fails the lookup only when no
+					// candidate declares the id.
+					Exception? failed = null;
 					foreach (var path in paths)
 					{
 						ct.ThrowIfCancellationRequested();
-						if (await ReadOnceAsync(path, _baseRevision).WaitAsync(ct) is not { } text)
+						string? text;
+						try
+						{
+							text = await ReadOnceAsync(path, _baseRevision).WaitAsync(ct);
+						}
+						catch (Exception e) when (!ct.IsCancellationRequested)
+						{
+							failed ??= e;
+							continue;
+						}
+
+						if (text is null)
 						{
 							continue;
 						}
@@ -117,8 +131,14 @@ public sealed class CitedDecisionsReader
 						if (string.Equals(doc.Id, docId, StringComparison.Ordinal))
 						{
 							docs[docId] = doc;
+							failed = null;
 							break;
 						}
+					}
+
+					if (failed is not null)
+					{
+						throw failed;
 					}
 				}
 			}
@@ -169,7 +189,35 @@ public sealed class CitedDecisionsReader
 		}
 	}
 
-	private Task<string?> ReadOnceAsync(string path, string? revision) =>
-		_reads.GetOrAdd((path, revision), key => new Lazy<Task<string?>>(
-			() => _read(key.Path, key.Revision, _lifetime))).Value;
+	/// <summary>One read per path and revision, shared by every caller. A read that fails is
+	/// forgotten once it has failed, so a later turn asks again instead of inheriting the fault.</summary>
+	private Task<string?> ReadOnceAsync(string path, string? revision)
+	{
+		var key = (path, revision);
+		var entry = _reads.GetOrAdd(key, k => new Lazy<Task<string?>>(() => _read(k.Path, k.Revision, _lifetime)));
+		var task = entry.Value;
+		_ = task.ContinueWith(
+			_ => _reads.TryRemove(new KeyValuePair<(string, string?), Lazy<Task<string?>>>(key, entry)),
+			CancellationToken.None,
+			TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+			TaskScheduler.Default);
+		return task;
+	}
+
+	/// <summary>
+	/// The markdown paths to index from a listing, at most <paramref name="max"/>: paths under
+	/// <c>docs/</c> first, then the rest, each in ordinal order. The cut does not depend on the
+	/// order the filesystem listed them in, and files a change adds elsewhere cannot push a doc
+	/// under <c>docs/</c> out. <paramref name="dropped"/> counts what was left out. Pure.
+	/// </summary>
+	public static IReadOnlyList<string> CapListing(IEnumerable<string> paths, int max, out int dropped)
+	{
+		ArgumentNullException.ThrowIfNull(paths);
+		var all = paths.Distinct(StringComparer.Ordinal)
+			.OrderBy(p => p.StartsWith("docs/", StringComparison.Ordinal) ? 0 : 1)
+			.ThenBy(p => p, StringComparer.Ordinal)
+			.ToList();
+		dropped = Math.Max(0, all.Count - max);
+		return dropped == 0 ? all : all.GetRange(0, max);
+	}
 }

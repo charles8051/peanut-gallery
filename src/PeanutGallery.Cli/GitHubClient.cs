@@ -325,6 +325,8 @@ internal sealed class GitHubClient : IDisposable
 		return new StringContent(json, Encoding.UTF8, "application/json");
 	}
 
+	private const int MaxErrorBodyBytes = 64 * 1024;
+
 	private static async Task EnsureOk(HttpResponseMessage resp, string what, CancellationToken ct)
 	{
 		if (resp.IsSuccessStatusCode)
@@ -332,7 +334,10 @@ internal sealed class GitHubClient : IDisposable
 			return;
 		}
 
-		var detail = await resp.Content.ReadAsStringAsync(ct);
+		// Bounded like a success body: an error page is read for its message, never whole.
+		await using var body = await resp.Content.ReadAsStreamAsync(ct);
+		var bytes = await Engine.BoundedRead.ReadAsync(body, MaxErrorBodyBytes, ct);
+		var detail = bytes is null ? "(error body too large to show)" : Encoding.UTF8.GetString(bytes);
 		var message = $"GitHub API {(int)resp.StatusCode} on {what}: {detail.Trim()}";
 		throw DiffLimit.IsTooLarge((int)resp.StatusCode, detail)
 			? new DiffTooLargeException(message)

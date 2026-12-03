@@ -520,7 +520,7 @@ public static class ReviewRunner
                     foreach (var shape in PromptReduction.Ladder(context is not null, filtered.Diff.Raw.Length))
                     {
                         var fd = shape.DiffMaxBytes is int cap
-                            ? DiffFilter.Apply(prDelta, policy with { MaxBytes = cap })
+                            ? DiffFilter.Apply(prDelta, policy.CappedAt(cap))
                             : filtered;
                         var ctx = shape.IncludeContext ? context : null;
                         request = Build(fd, ctx);   // adopt as the current prompt so repair/verify use it too
