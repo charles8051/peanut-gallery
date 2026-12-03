@@ -16,8 +16,8 @@ public class TierRetirementTests
 	// A tier as config might spell it: the retired name in several casings, the live name, a number,
 	// or nothing at all. Null means the key is omitted.
 	private static readonly Gen<(string? Json, bool Agent)> Tier = Gen.OneOfConst<(string?, bool)>(
-		("\"agent\"", true), ("\"AGENT\"", true), ("\" Agent \"", true), ("1", true),
-		("\"diff\"", false), ("\"Diff\"", false), ("0", false), ("null", false), ("\"\"", false), (null, false));
+		("\"agent\"", true), ("\"AGENT\"", true), ("\" Agent \"", true), ("1", true), ("\"1\"", true), ("\" 1 \"", true),
+		("\"diff\"", false), ("\"0\"", false), ("\"Diff\"", false), ("0", false), ("null", false), ("\"\"", false), (null, false));
 
 	private static readonly Gen<(string Id, string? Tier, bool Agent)> PersonaGen =
 		Gen.Select(Gen.Int[0, 5], Tier, (n, t) => ($"p{n}", t.Json, t.Agent));

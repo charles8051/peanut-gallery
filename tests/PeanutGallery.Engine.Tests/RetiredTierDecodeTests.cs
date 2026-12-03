@@ -27,15 +27,21 @@ public class RetiredTierDecodeTests
     [InlineData("\"Agent\"")]
     [InlineData("\"AGENT\"")]
     [InlineData("1")]
+    [InlineData("\"1\"")]
+    [InlineData("\" 1 \"")]
     [InlineData("\"diff\"")]
     [InlineData("\"DIFF\"")]
     [InlineData("0")]
+    [InlineData("\"0\"")]
+    [InlineData("\" 0 \"")]
     public void Every_accepted_tier_decodes_to_diff_in_a_config(string tier) =>
         Assert.All(ConfigCodec.Parse(Config(tier)).Personas, p => Assert.Equal(ReviewTier.Diff, p.Tier));
 
     [Theory]
     [InlineData("\"agent\"")]
     [InlineData("\"diff\"")]
+    [InlineData("\"1\"")]
+    [InlineData("\"0\"")]
     public void A_persona_library_file_decodes_agent_to_diff(string tier)
     {
         // The desktop's persona library reads one persona per file through the same codec.
@@ -50,18 +56,25 @@ public class RetiredTierDecodeTests
     [Theory]
     [InlineData("\"tools\"")]
     [InlineData("7")]
+    [InlineData("\"7\"")]
+    [InlineData("\"-1\"")]
+    [InlineData("\"\"")]
     [InlineData("true")]
     public void An_unknown_tier_is_still_malformed(string tier) =>
         Assert.Throws<ConfigFormatException>(() => ConfigCodec.Parse(Config(tier)));
 
-    [Fact]
-    public void Decode_names_the_personas_that_set_agent()
+    [Theory]
+    [InlineData("\"agent\"")]
+    [InlineData("1")]
+    [InlineData("\"1\"")]
+    public void Decode_names_the_personas_that_set_agent(string tier)
     {
-        var (config, agentTier) = ConfigCodec.Decode(Config("\"agent\""));
+        var (config, agentTier) = ConfigCodec.Decode(Config(tier));
 
         Assert.Equal(["contrarian"], agentTier);
         Assert.Equal(ReviewTier.Diff, config.Personas.Single(p => p.Id == "contrarian").Tier);
         Assert.Empty(ConfigCodec.Decode(Config("\"diff\"")).AgentTierPersonaIds);
+        Assert.Empty(ConfigCodec.Decode(Config("\"0\"")).AgentTierPersonaIds);
     }
 
     [Fact]

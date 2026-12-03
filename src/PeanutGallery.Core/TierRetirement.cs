@@ -22,9 +22,15 @@ public static class TierRetirement
 	/// <summary>The tier's ordinal as a number-valued <c>tier</c> spells it (the enum converter accepts both).</summary>
 	public const int AgentOrdinal = 1;
 
-	/// <summary>True when a <c>tier</c> string names the retired agent tier (case and padding ignored).</summary>
+	/// <summary>
+	/// True when a <c>tier</c> string names the retired agent tier: its name in any case, or its
+	/// ordinal quoted (<c>"1"</c>), which the enum converter also accepted. Padding is ignored.
+	/// </summary>
 	public static bool IsAgent(string? value) =>
-		string.Equals(value?.Trim(), AgentName, StringComparison.OrdinalIgnoreCase);
+		value?.Trim() is { } v
+			&& (string.Equals(v, AgentName, StringComparison.OrdinalIgnoreCase) || v == AgentOrdinalText);
+
+	private static readonly string AgentOrdinalText = AgentOrdinal.ToString(System.Globalization.CultureInfo.InvariantCulture);
 
 	/// <summary>
 	/// Ids of the personas in a config document whose <c>tier</c> is the retired agent tier, in

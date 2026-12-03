@@ -66,8 +66,8 @@ public static class ConfigCodec
 
     /// <summary>
     /// Reads every <c>tier</c> the enum converter used to accept (<c>"diff"</c>, <c>"agent"</c>, any
-    /// case, or their ordinals 0 and 1) as <see cref="ReviewTier.Diff"/>, per
-    /// <see cref="TierRetirement"/>; anything else is still malformed. Writes the camelCase name.
+    /// case, or their ordinals 0 and 1, bare or quoted) as <see cref="ReviewTier.Diff"/>, per
+    /// <see cref="TierRetirement"/>; anything else is still malformed. Always writes "diff".
     /// </summary>
     private sealed class RetiredTierConverter : JsonConverter<ReviewTier>
     {
@@ -76,7 +76,7 @@ public static class ConfigCodec
             var known = reader.TokenType switch
             {
                 JsonTokenType.String => reader.GetString() is { } s
-                    && (TierRetirement.IsAgent(s) || string.Equals(s.Trim(), "diff", StringComparison.OrdinalIgnoreCase)),
+                    && (TierRetirement.IsAgent(s) || IsDiff(s.Trim())),
                 JsonTokenType.Number => reader.TryGetInt32(out var n) && n is 0 or TierRetirement.AgentOrdinal,
                 _ => false,
             };
@@ -88,6 +88,9 @@ public static class ConfigCodec
         // it, and writing that name back would persist the retired value the next read demotes silently.
         public override void Write(Utf8JsonWriter writer, ReviewTier value, JsonSerializerOptions options) =>
             writer.WriteStringValue("diff");
+
+        private static bool IsDiff(string s) =>
+            s == "0" || string.Equals(s, "diff", StringComparison.OrdinalIgnoreCase);
 
         private static string ReaderText(ref Utf8JsonReader reader) => reader.TokenType switch
         {
