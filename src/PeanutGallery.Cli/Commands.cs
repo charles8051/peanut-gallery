@@ -123,7 +123,7 @@ internal static class Commands
 		var cited = CitationScanner.Scan(diff);
 		var localDecisions = cited.Count == 0
 			? null
-			: await (DecisionsReader(config.FindRepo(repo)?.Path, gh: null, "", "", baseRef: null)?.ReadAsync(cited)
+			: await (DecisionsReader(config.FindRepo(repo)?.Path, gh: null, "", "", baseRevision: null)?.ReadAsync(cited)
 				?? Task.FromResult<DecisionLibrary?>(null));
 
 		var tasks = ReviewPlanner.Plan(config, repo, diff, localConventions, localDecisions);
@@ -182,7 +182,7 @@ internal static class Commands
 	/// <summary>
 	/// The reader for the decisions this run's code cites, or null when there is no checkout to
 	/// index. The index comes from the checkout's markdown files; each cited doc is read from the
-	/// contents API at <paramref name="baseRef"/>, or from the checkout when there is none (an
+	/// contents API at <paramref name="baseRevision"/>, or from the checkout when there is none (an
 	/// offline run, or no token). Reads take the same per-file ceiling and containment checks as
 	/// whole-file context, because a doc's path is the pull request's to choose.
 	///
@@ -191,7 +191,7 @@ internal static class Commands
 	/// says rather than guessing.</para>
 	/// </summary>
 	private static CitedDecisionsReader? DecisionsReader(
-		string? repoRoot, GitHubClient? gh, string owner, string repoSlug, string? baseRef)
+		string? repoRoot, GitHubClient? gh, string owner, string repoSlug, string? baseRevision)
 	{
 		if (string.IsNullOrWhiteSpace(repoRoot) || !Directory.Exists(repoRoot))
 		{
@@ -199,13 +199,13 @@ internal static class Commands
 		}
 
 		var root = Path.GetFullPath(repoRoot);
-		var online = gh is not null && !string.IsNullOrEmpty(baseRef);
+		var online = gh is not null && !string.IsNullOrEmpty(baseRevision);
 		return new CitedDecisionsReader(
 			_ => Task.FromResult(ListMarkdown(root)),
 			async (path, revision, token) => revision is null
 				? ReadDecisionFile(root, path)
 				: AsText(await gh!.GetFileBytesAsync(owner, repoSlug, path, revision, MaxContextFileBytes, token)),
-			online ? baseRef : null,
+			online ? baseRevision : null,
 			Console.Error.WriteLine);
 
 		static string? AsText(byte[]? bytes)
@@ -815,6 +815,9 @@ internal static class Commands
 		// The branch this PR merges into. Carried out of the block below so the #178 baseline can be
 		// resolved as base...headSha rather than from the PR's moving head - see ResolveBaselineAsync.
 		string? baseRef = null;
+		// The base commit the same fetch reported. Decision docs are read at this, not at baseRef: a
+		// branch name resolves afresh on each read, so a base that moves mid-run would mix trees.
+		string? baseSha = null;
 		if (offlineDiff is not null)
 		{
 			headSha = "local";
@@ -839,6 +842,7 @@ internal static class Commands
 			var pull = await gh.GetPullRequestAsync(owner, repoSlug, pr);
 			headSha = pull.HeadSha;
 			baseRef = pull.BaseRef;
+			baseSha = pull.BaseSha;
 			intent = new PullRequestIntent(pull.Title, pull.Body);
 
 			// Action-owned safety gate #2: forks don't receive secrets and shouldn't consume
@@ -1015,9 +1019,9 @@ internal static class Commands
 		}
 
 		// Built here, used only if some turn's code cites a decision: the reader lists nothing until
-		// then. Base-revision reads need the PR's base ref, so an offline run reads the checkout.
+		// then. Base-revision reads need the PR's base commit, so an offline run reads the checkout.
 		var decisionsReader = DecisionsReader(
-			config.FindRepo(configRepo)?.Path, offlineDiff is null ? gh : null, owner, repoSlug, baseRef);
+			config.FindRepo(configRepo)?.Path, offlineDiff is null ? gh : null, owner, repoSlug, baseSha);
 
 		// The shared review-orchestration fold. Each persona's session advances concurrently
 		// (independent comment + state); a slow/hung persona is deadline-bounded and degrades to a

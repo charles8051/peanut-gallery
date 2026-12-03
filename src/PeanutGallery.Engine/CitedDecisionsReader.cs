@@ -22,7 +22,7 @@ namespace PeanutGallery.Engine;
 /// and the library says so.</para>
 ///
 /// <para>Shared by every persona in a run, which call it concurrently: the index and every read
-/// are memoised, started on the run's token so one persona's deadline cannot cancel them for the
+/// of a cited doc are memoised, started on the run's token so one persona's deadline cannot cancel them for the
 /// others, and awaited on the caller's.</para>
 /// </summary>
 public sealed class CitedDecisionsReader
@@ -139,7 +139,9 @@ public sealed class CitedDecisionsReader
 			{
 				// Read at the checkout, whatever the base: the index is what the pull request's own
 				// tree declares, which is what lets a moved doc read as not on the base revision.
-				var text = await ReadOnceAsync(path, revision: null);
+				// Not memoised: the index keeps each id and path, and every markdown body in the
+				// repository would otherwise stay in memory for the run.
+				var text = await _read(path, null, _lifetime);
 				if (text is not null && DecisionDocument.Parse(path, text).Id is { } id)
 				{
 					index.TryAdd(id, path);

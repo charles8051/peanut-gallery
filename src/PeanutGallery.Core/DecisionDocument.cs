@@ -261,7 +261,8 @@ public sealed record DecisionDocument(string? Id, string Path, IReadOnlyList<Dec
 			return null;
 		}
 
-		var after = rest[digits..].TrimStart().TrimStart('*', '_');
+		// Closing emphasis can sit between the number and the separator: `**Decision 3** — x`.
+		var after = rest[digits..].TrimStart().TrimStart('*', '_').TrimStart();
 		if (after.Length > 0 && !Separators.Any(s => after.StartsWith(s, StringComparison.Ordinal)))
 		{
 			return null;
@@ -271,8 +272,8 @@ public sealed record DecisionDocument(string? Id, string Path, IReadOnlyList<Dec
 	}
 
 	/// <summary>
-	/// The decision a <c>Superseded-by:</c> line names, as a <c>[[doc/D3]]</c> reference or a bare
-	/// <c>doc/D3</c>. Emphasis around the label is allowed, as docket allows it. False when the line
+	/// The decision a <c>Superseded-by:</c> line names, as a <c>[[&lt;doc-id&gt;/D&lt;n&gt;]]</c> reference or a
+	/// bare <c>&lt;doc-id&gt;/D&lt;n&gt;</c>. Emphasis around the label is allowed, as docket allows it. False when the line
 	/// is not a <c>Superseded-by:</c> line; a line that names something other than a decision still
 	/// is one, with a null target.
 	/// </summary>

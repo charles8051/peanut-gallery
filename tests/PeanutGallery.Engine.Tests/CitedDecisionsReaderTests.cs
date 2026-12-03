@@ -138,6 +138,21 @@ public class CitedDecisionsReaderTests
 	}
 
 	[Fact]
+	public async Task The_index_keeps_no_document_body()
+	{
+		// Offline, the cited doc is read at the same revision the index read it at. A second probe
+		// call shows the index let go of the body instead of memoising every file it listed.
+		var repo = new Repo();
+		repo.Checkout["docs/pay.md"] = Doc("pay-adr", Decision(1, "a"));
+		repo.Checkout["docs/auth.md"] = Doc("auth-adr", Decision(1, "b"));
+
+		await Reader(repo, baseRevision: null).ReadAsync([Id("pay-adr/D1")]);
+
+		Assert.Equal(2, repo.Reads.Count(r => r == ("docs/pay.md", (string?)null)));
+		Assert.Equal(1, repo.Reads.Count(r => r == ("docs/auth.md", (string?)null)));
+	}
+
+	[Fact]
 	public async Task Only_the_cited_docs_are_read_at_the_base()
 	{
 		var repo = new Repo()

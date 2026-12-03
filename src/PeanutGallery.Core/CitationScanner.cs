@@ -88,7 +88,7 @@ public sealed record DecisionId(string DocId, int Number) : IComparable<Decision
 }
 
 /// <summary>
-/// Finds the decisions a turn's code cites, following docket's citation rules: a <c>[[doc/D3]]</c>
+/// Finds the decisions a turn's code cites, following docket's citation rules: a <c>[[&lt;doc-id&gt;/D&lt;n&gt;]]</c>
 /// after the first comment marker on its line (<c>//</c>, <c>/*</c>, <c>#</c>, <c>--</c>,
 /// <c>&lt;!--</c>), or on a line that starts with <c>*</c>, as inside a block comment. A marker inside
 /// a string quoted with <c>"</c>, <c>'</c> or a backtick does not count, and a quote that never
@@ -155,8 +155,8 @@ public static class CitationScanner
 			}
 
 			// docket's `\[\[([^\[\]]+)\]\]`, matched left to right without overlap: `[[`, a run with
-			// no bracket in it, then `]]`. A failed start moves on by one, so `[[[a/D1]]` still
-			// finds the reference one character in.
+			// no bracket in it, then `]]`. A failed start moves on by one, so a reference written with
+			// three opening brackets, `[[[` then `<doc-id>/D<n>]]`, is still found one character in.
 			var at = start;
 			while ((at = line.IndexOf("[[", at, StringComparison.Ordinal)) >= 0)
 			{

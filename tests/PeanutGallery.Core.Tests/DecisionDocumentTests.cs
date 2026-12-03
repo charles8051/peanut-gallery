@@ -57,10 +57,13 @@ public class DecisionDocumentTests
 	[InlineData("## Decision 3 (amended)", 3)]
 	[InlineData("## Decision 0", 0)]
 	[InlineData("## **Decision 3**: Retry", 3)]
+	[InlineData("## **Decision 3** — Retry", 3)]
+	[InlineData("## __Decision 3__ (amended)", 3)]
 	[InlineData("## Decision 3 ##", 3)]
 	[InlineData("# Decision 3", null)] // level 1
 	[InlineData("##### Decision 3", null)] // level 5
 	[InlineData("## Decision 3 is a layering inversion", null)]
+	[InlineData("## **Decision 3** is a layering inversion", null)]
 	[InlineData("## Decision 03", null)]
 	[InlineData("## Decision 1234567", null)]
 	[InlineData("## Decisions", null)]

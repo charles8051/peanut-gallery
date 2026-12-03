@@ -94,9 +94,11 @@ markdown paths, and read one path at a revision.
 
 The CLI builds the id-to-path index from the checkout's markdown files, under
 `FileSystemSafety.ResolvesInsideRoot` and the existing per-file size cap. It reads each cited doc from the GitHub
-contents API at the base ref. The index is built once per run, and only when a citation was found.
+contents API at the pull request's base commit (`base.sha`), not the base branch name, so every read in a run comes
+from one tree even if the branch moves. The index is built once per run, and only when a citation was found. It keeps
+each doc's id and path, not its text.
 
-An offline run has no base ref. It reads the checkout and the block says so.
+An offline run has no base commit. It reads the checkout and the block says so.
 
 A doc that the pull request moves is not found at its new path on the base revision. Its decisions are listed as not
 on the base revision.

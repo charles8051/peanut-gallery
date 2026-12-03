@@ -19,11 +19,6 @@ namespace PeanutGallery.Cli;
 /// </summary>
 internal sealed record CheckRun(string Name, string Status, string? Conclusion);
 
-/// <summary>The PR fields review-pr needs: refs, head repo (fork check), and opt-out signals.</summary>
-internal sealed record PullRequestInfo(
-	string HeadSha, string BaseRef, string HeadRepo,
-	IReadOnlyList<string> Labels, string Title, string Body, bool IsDraft);
-
 /// <summary>
 /// GitHub refused a diff as too large (<see cref="DiffLimit.IsTooLarge"/>). Still a
 /// <see cref="CliError"/>, so a caller that does not handle it fails exactly as before.
@@ -59,37 +54,12 @@ internal sealed class GitHubClient : IDisposable
 		return await resp.Content.ReadAsStringAsync(ct);
 	}
 
-	/// <summary>The PR's current head SHA and base branch ref — anchors the session's incremental diff.</summary>
+	/// <summary>The PR's current head SHA, base branch ref and base commit — anchors the session's incremental diff.</summary>
 	public async Task<PullRequestInfo> GetPullRequestAsync(string owner, string repo, int number, CancellationToken ct = default)
 	{
 		using var resp = await _http.GetAsync($"repos/{owner}/{repo}/pulls/{number}", ct);
 		await EnsureOk(resp, "fetch PR", ct);
-		using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
-		var root = doc.RootElement;
-		var headEl = root.GetProperty("head");
-		var head = headEl.GetProperty("sha").GetString() ?? string.Empty;
-		var baseRef = root.GetProperty("base").GetProperty("ref").GetString() ?? string.Empty;
-		var headRepo = headEl.TryGetProperty("repo", out var hr) && hr.ValueKind == JsonValueKind.Object
-			&& hr.TryGetProperty("full_name", out var fn) && fn.ValueKind == JsonValueKind.String
-			? fn.GetString() ?? string.Empty
-			: string.Empty;
-		var title = root.TryGetProperty("title", out var ti) && ti.ValueKind == JsonValueKind.String ? ti.GetString() ?? string.Empty : string.Empty;
-		var body = root.TryGetProperty("body", out var bo) && bo.ValueKind == JsonValueKind.String ? bo.GetString() ?? string.Empty : string.Empty;
-		var isDraft = root.TryGetProperty("draft", out var dr) && dr.ValueKind == JsonValueKind.True;
-
-		var labels = new List<string>();
-		if (root.TryGetProperty("labels", out var ls) && ls.ValueKind == JsonValueKind.Array)
-		{
-			foreach (var le in ls.EnumerateArray())
-			{
-				if (le.TryGetProperty("name", out var ln) && ln.ValueKind == JsonValueKind.String)
-				{
-					labels.Add(ln.GetString() ?? string.Empty);
-				}
-			}
-		}
-
-		return new PullRequestInfo(head, baseRef, headRepo, labels, title, body, isDraft);
+		return PullRequestInfo.Parse(await resp.Content.ReadAsStringAsync(ct));
 	}
 
 	/// <summary>
