@@ -44,12 +44,15 @@ public static class TimeBox
 	/// <paramref name="ct"/> rather than throwing it from inside <paramref name="work"/>.
 	/// </description></item>
 	/// </list>
+	/// <paramref name="time"/> is the clock the deadline runs on; the system clock when null.
 	/// </remarks>
 	public static async Task<T> RunAsync<T>(
-		Func<CancellationToken, Task<T>> work, TimeSpan timeout, CancellationToken ct = default)
+		Func<CancellationToken, Task<T>> work, TimeSpan timeout, CancellationToken ct = default,
+		TimeProvider? time = null)
 	{
-		using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct);
-		cts.CancelAfter(timeout);
+		time ??= TimeProvider.System;
+		using var deadline = new CancellationTokenSource(timeout, time);
+		using var cts = CancellationTokenSource.CreateLinkedTokenSource(ct, deadline.Token);
 
 		// Start the work, then RACE it against the deadline rather than awaiting it directly.
 		// Awaiting directly bounds the wall clock only if `work` HONOURS its token; a call that
@@ -59,8 +62,10 @@ public static class TimeBox
 		// deadline no matter what the work does, so a hung call can never outlive its budget.
 		// A synchronous throw from work() is folded into a faulted task so the paths below are
 		// uniform (this preserves the inner-OCE -> TimeoutException contract for a throwing work).
+		// The timer exists before the work starts, so the whole deadline is armed by the time the
+		// work can observe anything.
+		var timer = Task.Delay(timeout, time, ct);
 		var workTask = Invoke(work, cts.Token);
-		var timer = Task.Delay(timeout, ct);
 
 		if (await Task.WhenAny(workTask, timer) == workTask)
 		{

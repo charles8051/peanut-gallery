@@ -117,6 +117,21 @@ public sealed record ReviewRunResult(IReadOnlyList<PersonaResult> Personas, stri
 /// Exceeding it fails that persona (its comment is preserved, it retries next push) and never
 /// touches its siblings. Defaults to <see cref="ReviewBudget.DefaultSeconds"/>.
 /// </param>
+/// <param name="DecisionsSource">
+/// The decision documents a turn's citations need (see <see cref="CitedDecisionsReader"/>), asked
+/// with the ids cited in the largest form of that turn's request, its filtered diff and fitted
+/// context. A smaller retry from the shrink ladder renders a subset of the same library. Null, or a
+/// null answer, means no decisions block; a throw is logged and costs the block, never the turn.
+/// </param>
+/// <param name="DecisionsBudget">
+/// How long one turn waits for <paramref name="DecisionsSource"/> before going on without the block.
+/// Shorter than the persona's own budget, so a slow lookup costs the block and never the turn.
+/// Defaults to a quarter of <paramref name="PersonaBudget"/>.
+/// </param>
+/// <param name="Time">
+/// The clock the persona deadline and the decisions lookup budget run on; the system clock when
+/// null. A test passes a clock it advances itself.
+/// </param>
 public sealed record ReviewRunRequest(
     PeanutConfig Config,
     string ConfigRepo,
@@ -134,7 +149,10 @@ public sealed record ReviewRunRequest(
     Func<IReadOnlyList<string>, CancellationToken, Task>? Publish = null,
     TimeSpan? PersonaBudget = null,
     Diff? Baseline = null,
-    Func<string, CancellationToken, Task<Diff>>? PriorBaselineSource = null);
+    Func<string, CancellationToken, Task<Diff>>? PriorBaselineSource = null,
+    Func<IReadOnlyList<DecisionId>, CancellationToken, Task<DecisionLibrary?>>? DecisionsSource = null,
+    TimeSpan? DecisionsBudget = null,
+    TimeProvider? Time = null);
 
 /// <summary>
 /// The reusable review-orchestration shell: fold a config panel + an anchored PR (head SHA +
@@ -290,7 +308,12 @@ public static class ReviewRunner
             var sw = Stopwatch.StartNew();
             try
             {
-                return await TimeBox.RunAsync(token => ReviewOneAsync(persona, prior, token), budget, ct);
+                // When the deadline was armed, on the same clock TimeBox arms it on, so the steps
+                // inside the turn can size their own waits by what is left. A monotonic timestamp,
+                // not the wall clock, which jumps when the system time is corrected.
+                var armed = (req.Time ?? TimeProvider.System).GetTimestamp();
+                return await TimeBox.RunAsync(
+                    token => ReviewOneAsync(persona, prior, armed, token), budget, ct, req.Time);
             }
             catch (TimeoutException)
             {
@@ -313,7 +336,8 @@ public static class ReviewRunner
             }
         }
 
-        async Task<PersonaResult> ReviewOneAsync(Persona persona, ReviewSession prior, CancellationToken token)
+        async Task<PersonaResult> ReviewOneAsync(
+            Persona persona, ReviewSession prior, long armed, CancellationToken token)
         {
             var repo = repoTarget;
 
@@ -427,9 +451,16 @@ public static class ReviewRunner
 
             // Rebuilds the turn's request from a (possibly reduced) diff + context. Called again
             // with a smaller shape when the model returns an empty completion on an over-large prompt.
+            // Cited decisions are read for the turn's largest form, before any shrink: a reduced
+            // request rescans what it sends and renders a subset of the same library, so a retry
+            // never needs a read of its own.
+            var decisions = await ReadDecisionsAsync(
+                req, persona, filtered.Diff, context, req.DecisionsBudget ?? budget / 4,
+                budget - (req.Time ?? TimeProvider.System).GetElapsedTime(armed), log, token);
+
             ReviewRequest Build(FilteredDiff fd, ContextSelection? ctx) => SessionPlanner.Advance(
                 persona, repo, prior, fd.Diff, req.HeadSha, fd.Omitted, newComments,
-                req.Intent, ctx, req.Conventions, Own(fd));
+                req.Intent, ctx, req.Conventions, Own(fd), decisions);
 
             var request = Build(filtered, context);
             var kb = filtered.Diff.Raw.Length / 1024;
@@ -502,7 +533,7 @@ public static class ReviewRunner
                     foreach (var shape in PromptReduction.Ladder(context is not null, filtered.Diff.Raw.Length))
                     {
                         var fd = shape.DiffMaxBytes is int cap
-                            ? DiffFilter.Apply(prDelta, policy with { MaxBytes = cap })
+                            ? DiffFilter.Apply(prDelta, policy.CappedAt(cap))
                             : filtered;
                         var ctx = shape.IncludeContext ? context : null;
                         request = Build(fd, ctx);   // adopt as the current prompt so repair/verify use it too
@@ -696,6 +727,71 @@ public static class ReviewRunner
     /// (no-cache) case from cluttering every token-count line with a trailing " (0 cached)".</summary>
     private static string CacheNote(ModelUsage usage) =>
         usage.CachedInputTokens > 0 ? $" ({usage.CachedInputTokens} cached)" : "";
+
+    /// <summary>The shortest decisions lookup worth starting.</summary>
+    internal static readonly TimeSpan MinimumLookupWait = TimeSpan.FromSeconds(1);
+
+    /// <summary>
+    /// How long a turn waits for the decisions lookup: the configured <paramref name="budget"/>,
+    /// but never more than half of what is <paramref name="remaining"/> of the persona's deadline,
+    /// so the review after it keeps the other half. Null when that is under
+    /// <see cref="MinimumLookupWait"/>: the turn then skips the block rather than start a lookup
+    /// it cannot finish. Pure.
+    /// </summary>
+    internal static TimeSpan? LookupWait(TimeSpan budget, TimeSpan remaining)
+    {
+        var wait = remaining / 2 < budget ? remaining / 2 : budget;
+        return wait < MinimumLookupWait ? null : wait;
+    }
+
+    /// <summary>
+    /// The decision library for one turn, or null for no block. Only a turn whose request cites
+    /// something asks the source. Any failure but this turn's own cancellation is logged and costs
+    /// the block: the decisions are an enhancement, and a review without them is still a review.
+    /// The wait is boxed by <see cref="LookupWait"/> to the configured budget and to what is left of
+    /// the persona's budget (<paramref name="remaining"/>), so a lookup that outlasts it - a large checkout to
+    /// index, slow base reads - is such a failure rather than the turn's deadline.
+    /// </summary>
+    private static async Task<DecisionLibrary?> ReadDecisionsAsync(
+        ReviewRunRequest req, Persona persona, Diff diff, ContextSelection? context,
+        TimeSpan lookupBudget, TimeSpan remaining, Action<string>? log, CancellationToken token)
+    {
+        if (req.DecisionsSource is null)
+        {
+            return null;
+        }
+
+        var cited = CitationScanner.Scan(diff, context);
+        if (cited.Count == 0)
+        {
+            return null;
+        }
+
+        if (LookupWait(lookupBudget, remaining) is not { } wait)
+        {
+            log?.Invoke($"[{persona.Id}] too little of the turn's budget is left to read the cited " +
+                "decisions; reviewing without them");
+            return null;
+        }
+
+        try
+        {
+            var library = await TimeBox.RunAsync(
+                t => req.DecisionsSource(cited, t), wait, token, req.Time);
+            if (library is not null)
+            {
+                log?.Invoke($"[{persona.Id}] code cites {cited.Count} decision(s); attaching them from " +
+                    (library.FromBaseRevision ? "the base revision" : "the checkout"));
+            }
+
+            return library;
+        }
+        catch (Exception e) when (!token.IsCancellationRequested)
+        {
+            log?.Invoke($"[{persona.Id}] could not read the cited decisions ({e.Message}); reviewing without them");
+            return null;
+        }
+    }
 
     private static IReadOnlyList<AuthorComment> NewComments(ReviewRunRequest req, long since) =>
         req.Existing

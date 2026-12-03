@@ -17,14 +17,16 @@ namespace PeanutGallery.Core;
 public static class PromptAssembly
 {
 	public static ReviewRequest Build(
-		Persona persona, RepoTarget repo, Diff diff, RepoConventions? conventions = null)
+		Persona persona, RepoTarget repo, Diff diff, RepoConventions? conventions = null,
+		DecisionLibrary? decisions = null)
 	{
 		var system = new Message(ChatRole.System, BuildSystemPrompt(persona));
-		// Conventions ride the USER turn here for the same reason they do in SessionPlanner:
-		// repo-derived text must never sit in the system message. Shared block, no drift.
+		// Conventions and cited decisions ride the USER turn here for the same reason they do in
+		// SessionPlanner: repo-derived text must never sit in the system message. Shared blocks, no drift.
 		var user = new Message(
 			ChatRole.User,
-			BuildUserPrompt(repo, diff) + (conventions?.PromptBlock() ?? string.Empty));
+			BuildUserPrompt(repo, diff) + (conventions?.PromptBlock() ?? string.Empty)
+			+ CitedDecisions.Block(decisions, diff));
 		// A convened persona's brief is model-written and diff-derived, so it obeys that same rule:
 		// user turn, after the shared block, before the system message. Null for a seed persona,
 		// which is why the message list is still exactly [user, system] for one.

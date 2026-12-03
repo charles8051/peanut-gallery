@@ -10,7 +10,12 @@ namespace PeanutGallery.Core;
 /// excerpt of it - the windows around the diff's hunks, with every elided range marked inside the
 /// text itself.
 /// </summary>
-public sealed record FileContext(string Path, string Text);
+public sealed record FileContext(string Path, string Text)
+{
+	/// <summary>True when <see cref="Text"/> is the windows <see cref="ContextBudget.Fit"/> cut
+	/// the file down to, rather than the whole file as it was read.</summary>
+	public bool IsExcerpt { get; init; }
+}
 
 /// <summary>A 1-based, inclusive span of lines: a diff hunk, or the window grown around one.</summary>
 public sealed record LineRange(int Start, int End);
@@ -121,7 +126,7 @@ public static class ContextBudget
 				continue;
 			}
 
-			kept.Add(new FileContext(w.Path, text));
+			kept.Add(new FileContext(w.Path, text) { IsExcerpt = !string.Equals(text, w.Text, StringComparison.Ordinal) });
 			spent += Bytes(text);
 		}
 
@@ -129,6 +134,25 @@ public static class ContextBudget
 		kept.Sort((a, b) => string.CompareOrdinal(a.Path, b.Path));
 		omitted.Sort(string.CompareOrdinal);
 		return new ContextSelection(kept, omitted);
+	}
+
+	/// <summary>
+	/// The part of a kept file that lies within <paramref name="padLines"/> of one of its hunks in
+	/// <paramref name="diff"/>, rendered as <see cref="Fit"/> renders an excerpt. An excerpt is
+	/// already that, so it comes back as it is; a file sent whole is cut to the same windows; a file
+	/// the diff has no hunk for is the whole file, as <see cref="Windows"/> says.
+	/// </summary>
+	public static string NearHunks(FileContext kept, Diff? diff, int padLines = WindowPadLines)
+	{
+		if (kept.IsExcerpt)
+		{
+			return kept.Text;
+		}
+
+		var lines = SplitLines(kept.Text);
+		var hunks = HunksByPath(diff);
+		var windows = Windows(hunks.TryGetValue(kept.Path, out var h) ? h : [], lines.Count, padLines);
+		return windows.Count == 0 ? string.Empty : Render(kept.Text, lines, windows);
 	}
 
 	/// <summary>
