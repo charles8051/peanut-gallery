@@ -20,7 +20,7 @@ relations:
 
 A decision record changes cheaply only before it merges. The panel reviews a record today as if it were code, looking
 for defects. This feature gives records a review aimed at what they need: alternatives with the condition under which
-each wins, claims about the code checked against the code, observable falsifiers, and conflicts with other decisions.
+each wins, claims about the code checked against the code the review is shown, observable falsifiers, and conflicts with other decisions.
 The decisions are in [adr.md](adr.md). The survey that preceded them is [[decision-record-review]].
 
 ## Affected layers
@@ -85,7 +85,9 @@ Built only if phase 2 shows the phase 1 reviewer finds planted defects that the 
 ### Phase 4: Docket context
 
 - [ ] The record persona's first turn carries, in the user turn, the title and status of every decision in the
-      repository and the full text of decisions the changed record relates to or cites.
+      repository and the full text of decisions the changed record relates to or cites, within the cited-decisions
+      block's byte budget. A decision that does not fit is named with its title and status, as [[cited-decisions]]
+      names an over-budget decision.
 - [ ] The decision reader is the one [[cited-decisions]] builds. The two features share it.
 - [ ] Where the repository runs docket, `docket delta` output is attached as well. Its limit is stated in the block:
       a body rewrite under the same title is not reported.
