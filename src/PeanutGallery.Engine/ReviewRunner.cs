@@ -544,7 +544,9 @@ public static class ReviewRunner
                 }
 
                 sw.Stop();
-                var update = parsed.Update;
+                // Verdicts only on this persona's own open findings: the model sees the other
+                // reviewers' findings in the conversation and may name one (#112).
+                var update = parsed.Update.ScopedTo(prior);
 
                 // Gate on the reviewer's own stated certainty. The session keeps the FULL set:
                 // it is the model's working state, and dropping a finding from it would just make
@@ -815,9 +817,11 @@ public static class ReviewRunner
         log?.Invoke($"[conversation] reconciled {addressed.Count} comment(s) in one call: " +
             $"{removed.Count} finding(s) came off the board in {sw.Elapsed.TotalSeconds:F0}s{tokenNote}");
 
+        // Disclose only what came off some persona's board; a title nobody held changed nothing.
+        var disclosed = verdicts?.ScopedTo(removed);
         return BuildPanelResult(
             results, panel, panelSession, pin, req.HeadSha, log,
-            withdrawn: verdicts?.Withdrawn ?? [], resolved: verdicts?.Resolved ?? [], reconciled: true);
+            withdrawn: disclosed?.Withdrawn ?? [], resolved: disclosed?.Resolved ?? [], reconciled: true);
     }
 
     /// <summary>
