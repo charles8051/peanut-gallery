@@ -33,6 +33,12 @@
     }
   ],
   "panel": "fixed",
+  "conversation": {
+    "mode": "panel",
+    "mentions": [
+      "@peanut-gallery"
+    ]
+  },
   "comment": "perPersona",
   "filter": {
     "ignoreGlobs": [
