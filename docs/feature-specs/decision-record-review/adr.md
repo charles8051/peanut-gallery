@@ -138,6 +138,8 @@ noise.
 
 ## Decision 6: The record reviewer is an operator-configured agent-tier persona
 
+Superseded-by: [[adr-retire-agent-tier/D1]]
+
 The record config seeds one persona at the agent tier. Its review and its verification both have repository tools,
 because `SessionPlanner.Verify` keeps the request's tier. Checking a record's claims against the code is the most
 valuable thing it does, and it needs to grep and read.

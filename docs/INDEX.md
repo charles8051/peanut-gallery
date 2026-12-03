@@ -53,6 +53,7 @@ Templates to copy: [`templates/feature-spec.md`](templates/feature-spec.md),
 | What will the desktop GUI look like / how is it laid out? | [`feature-specs/desktop-gui/spec.md`](feature-specs/desktop-gui/spec.md) (+ `mockups/`) |
 | Where do reviews run, and how does a shell touch a repo's workflow files? | [`adr/0002-review-executors-and-workflow-file-boundary.md`](adr/0002-review-executors-and-workflow-file-boundary.md) |
 | Which prompt channel may untrusted text use, and why is a delimiter not a boundary? | [`adr/0003-prompt-channel-trust-boundary.md`](adr/0003-prompt-channel-trust-boundary.md) |
+| Why is there no agent tier, and what replaced repository tools? | [`adr/retire-agent-tier.md`](adr/retire-agent-tier.md) |
 | Are a repo's own house rules fed to the reviewers, and how are they found? | [`feature-specs/repo-conventions/spec.md`](feature-specs/repo-conventions/spec.md) |
 | How does the panel review an ADR, rather than code? | [`feature-specs/decision-record-review/spec.md`](feature-specs/decision-record-review/spec.md), decisions in [`adr.md`](feature-specs/decision-record-review/adr.md) |
 | What options were surveyed for reviewing ADRs? (exploration) | [`explorations/decision-record-review.md`](explorations/decision-record-review.md) |
