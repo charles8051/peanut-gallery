@@ -55,16 +55,7 @@ public static class TierRetirement
 			var seen = new HashSet<string>(StringComparer.Ordinal);
 			foreach (var persona in personas.EnumerateArray())
 			{
-				if (persona.ValueKind != JsonValueKind.Object
-					|| Property(persona, "id") is not { ValueKind: JsonValueKind.String } id
-					|| Property(persona, "tier") is not { } tier
-					|| !NamesAgent(tier))
-				{
-					continue;
-				}
-
-				var value = id.GetString()!;
-				if (seen.Add(value))
+				if (AgentTierId(persona) is { } value && seen.Add(value))
 				{
 					ids.Add(value);
 				}
@@ -72,6 +63,29 @@ public static class TierRetirement
 		}
 
 		return ids;
+	}
+
+	/// <summary>
+	/// The id of a single persona document (one persona object, as a persona-library file holds it)
+	/// when its <c>tier</c> is the retired agent tier; null otherwise. Total, like
+	/// <see cref="AgentTierPersonaIds"/>: text that is not a persona object with a string id yields null.
+	/// </summary>
+	public static string? AgentTierPersonaId(string personaJson)
+	{
+		JsonDocument doc;
+		try
+		{
+			doc = JsonDocument.Parse(personaJson);
+		}
+		catch (JsonException)
+		{
+			return null;
+		}
+
+		using (doc)
+		{
+			return AgentTierId(doc.RootElement);
+		}
 	}
 
 	/// <summary>The validation warning for one persona that set the retired tier.</summary>
@@ -91,6 +105,14 @@ public static class TierRetirement
 			? null
 			: $"tier \"agent\" is retired; persona(s) {string.Join(", ", agentTierPersonaIds)} "
 				+ "review at the diff tier (set \"tier\": \"diff\"; a later release rejects \"agent\")";
+
+	private static string? AgentTierId(JsonElement persona) =>
+		persona.ValueKind == JsonValueKind.Object
+			&& Property(persona, "id") is { ValueKind: JsonValueKind.String } id
+			&& Property(persona, "tier") is { } tier
+			&& NamesAgent(tier)
+				? id.GetString()
+				: null;
 
 	private static bool NamesAgent(JsonElement tier) => tier.ValueKind switch
 	{

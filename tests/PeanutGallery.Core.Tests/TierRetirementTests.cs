@@ -25,10 +25,12 @@ public class TierRetirementTests
 	private static string ConfigJson(IEnumerable<(string Id, string? Tier, bool Agent)> personas, bool upperKeys = false)
 	{
 		var sb = new StringBuilder("{\"providers\":[],\"").Append(upperKeys ? "Personas" : "personas").Append("\":[");
-		sb.Append(string.Join(",", personas.Select(p =>
-			"{\"id\":\"" + p.Id + "\"" + (p.Tier is null ? "" : ",\"" + (upperKeys ? "Tier" : "tier") + "\":" + p.Tier) + "}")));
+		sb.Append(string.Join(",", personas.Select(p => PersonaJson(p, upperKeys))));
 		return sb.Append("]}").ToString();
 	}
+
+	private static string PersonaJson((string Id, string? Tier, bool Agent) p, bool upperKeys) =>
+		"{\"id\":\"" + p.Id + "\"" + (p.Tier is null ? "" : ",\"" + (upperKeys ? "Tier" : "tier") + "\":" + p.Tier) + "}";
 
 	private static PeanutConfig Config(params string[] ids) => new(
 		Providers: [new ProviderConfig("openrouter", "https://x", "K")],
@@ -47,6 +49,31 @@ public class TierRetirementTests
 			Assert.Equal(expected, TierRetirement.AgentTierPersonaIds(ConfigJson(personas, upperKeys)));
 		});
 	}
+
+	[Fact]
+	public void The_single_persona_scan_agrees_with_the_config_scan()
+	{
+		// A persona-library file is one persona object: it names its id exactly when the same
+		// persona inside a config's persona list would be named.
+		Gen.Select(PersonaGen, Gen.Bool).Sample(t =>
+		{
+			var (persona, upperKeys) = t;
+			var config = ConfigJson([persona], upperKeys);
+			var single = PersonaJson(persona, upperKeys);
+
+			Assert.Equal(persona.Agent ? persona.Id : null, TierRetirement.AgentTierPersonaId(single));
+			Assert.Equal(TierRetirement.AgentTierPersonaIds(config).SingleOrDefault(), TierRetirement.AgentTierPersonaId(single));
+		});
+	}
+
+	[Theory]
+	[InlineData("{ not json")]
+	[InlineData("[]")]
+	[InlineData("{\"tier\": \"agent\"}")]
+	[InlineData("{\"id\": 4, \"tier\": \"agent\"}")]
+	[InlineData("{\"personas\": [{\"id\": \"x\", \"tier\": \"agent\"}]}")]
+	public void The_single_persona_scan_is_total(string json) =>
+		Assert.Null(TierRetirement.AgentTierPersonaId(json));
 
 	[Fact]
 	public void Validation_warns_once_per_configured_agent_persona_and_never_errors_for_it()

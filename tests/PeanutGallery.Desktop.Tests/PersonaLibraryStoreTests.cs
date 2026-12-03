@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using PeanutGallery.Core;
 using PeanutGallery.Desktop.Services;
+using PeanutGallery.Engine;
 using Xunit;
 
 namespace PeanutGallery.Desktop.Tests;
@@ -56,6 +57,31 @@ public class PersonaLibraryStoreTests : IDisposable
         File.WriteAllText(Path.Combine(_dir, "broken.json"), "{ not json");
         new PersonaLibraryStore(_dir).Save(P("good"));
         Assert.Single(new PersonaLibraryStore(_dir).Load());
+    }
+
+    [Fact]
+    public void A_library_file_with_the_retired_agent_tier_is_reported_by_id()
+    {
+        var store = new PersonaLibraryStore(_dir);
+        store.Save(P("bug-hunter"));
+        var contrarian = ConfigCodec.Serialize(P("contrarian")).Replace("\"tier\": \"diff\"", "\"tier\": \"agent\"");
+        Assert.Contains("\"agent\"", contrarian);
+        File.WriteAllText(Path.Combine(_dir, "contrarian.json"), contrarian);
+
+        var (personas, agentTier) = store.LoadDecoded();
+
+        Assert.Equal(2, personas.Count);
+        Assert.Equal(ReviewTier.Diff, Assert.Single(personas, p => p.Id == "contrarian").Tier);
+        Assert.Equal(["contrarian"], agentTier);
+    }
+
+    [Fact]
+    public void A_library_without_the_retired_tier_reports_none()
+    {
+        var store = new PersonaLibraryStore(_dir);
+        Assert.Empty(store.LoadDecoded().AgentTierPersonaIds);
+        store.Save(P("bug-hunter"));
+        Assert.Empty(store.LoadDecoded().AgentTierPersonaIds);
     }
 
     [Theory]
