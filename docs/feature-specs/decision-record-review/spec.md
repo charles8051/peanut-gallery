@@ -42,7 +42,7 @@ Each phase ships on its own and gates the next.
 
 - [ ] Decision records in this repository go through pull requests ([[decision-record-review-adr/D1]]).
 - [ ] `.github/peanut-gallery-records.json` holds the record panel ([[decision-record-review-adr/D2]]):
-      `panel: fixed`, `comment: perPersona`, one agent-tier persona with id `record-reviewer`.
+      `panel: fixed`, `comment: perPersona`, one diff-tier persona with id `record-reviewer` ([[adr-retire-agent-tier/D1]]).
 - [ ] The persona's `systemPrompt` carries the record rules from [[decision-record-review-adr/D4]], including the
       request to move an author's answer into the record ([[decision-record-review-adr/D8]]).
 - [ ] `.github/workflows/record-review.yml` runs it on `pull_request` with `paths:` matching `docs/adr/**`,
