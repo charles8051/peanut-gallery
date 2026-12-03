@@ -95,26 +95,26 @@ runs:
   # own improvements. A deliberate trade, not a side effect to discover later.
   #
   # To rebuild from source instead, revert to 'Dockerfile'.
-  # Built from commit 2cd7dcf, step 2 of the sequence above. Provenance, recorded on
+  # Built from commit c148c0f, step 2 of the sequence above. Provenance, recorded on
   # 2026-12-03:
-  #   GitHub Packages version 1685943843, digest sha256:70d51c1c...,
-  #   created 2026-12-03T03:30:43Z
-  #   tags ["2cd7dcfae346c3133770353bb47fa817c30415ae", "main"]
+  #   GitHub Packages version 1686448871, digest sha256:f8ab2a84...,
+  #   created 2026-12-03T05:25:26Z
+  #   tags ["c148c0fde8f1583ffdfc5c4e084d0b0f7db041f8", "main"]
   # Both tags on one version is the check: it is simultaneously what :main resolves to
-  # and the build of 2cd7dcf, with no second candidate. That commit is "Merge pull
-  # request #123", the tip of main, with Build Image success on the push.
+  # and the build of c148c0f, with no second candidate. That commit is "Merge pull
+  # request #125", the tip of main, with Build Image success on the push.
   #
-  # What this bump moves: between the previous pin's build (77a149d) and 2cd7dcf,
-  # `git log -- src action Dockerfile action.yml` names #119 (the panel pin and panel
-  # session read only from their own trailing blocks and comment mode) and #123 (the
-  # comment modes coexist on one PR, a newly planned panel starts over, reserved persona
-  # ids, and a comment matched only by its first-line marker). #106 is the previous pin
-  # bump.
+  # What this bump moves: between the previous pin's build (2cd7dcf) and c148c0f,
+  # `git log -- src action Dockerfile action.yml` names #113 (a session's withdrawn and
+  # resolved verdicts apply only to its own findings), #116 (the agent tier decodes to
+  # diff with a warning), #118 (cited decisions read at the base revision and attached to
+  # the review prompt) and #125 (the await-review verb is deleted). #124 is the previous
+  # pin bump.
   #
   # The digest is the INDEX digest (application/vnd.oci.image.index.v1+json), not either
   # per-platform manifest under it. That is what `docker buildx imagetools inspect
   # <tag>` reports as `Digest:`, and what the previous pin used.
-  image: 'docker://ghcr.io/charles8051/peanut-gallery@sha256:70d51c1cdfbd28a4b674a0c90ac3f5bcf28eb63820b0939e5a7f24028ffeb616'
+  image: 'docker://ghcr.io/charles8051/peanut-gallery@sha256:f8ab2a84fb97de40992c494213057b5b6cbb89230927496aac3a22dccc973dac'
   env:
     GITHUB_TOKEN: ${{ inputs.github-token }}
     OPENROUTER_API_KEY: ${{ inputs.openrouter-api-key }}
