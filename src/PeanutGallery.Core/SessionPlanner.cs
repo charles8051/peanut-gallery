@@ -86,7 +86,7 @@ public static class SessionPlanner
 		Persona persona, RepoTarget repo, ReviewSession prior, Diff delta, string headSha,
 		IReadOnlyList<OmittedFile>? omitted = null, IReadOnlyList<AuthorComment>? comments = null,
 		PullRequestIntent? intent = null, ContextSelection? context = null,
-		RepoConventions? conventions = null, OwnRemovals? own = null)
+		RepoConventions? conventions = null, OwnRemovals? own = null, DecisionLibrary? decisions = null)
 	{
 		// Shared first, system last: see the type doc. The shared message is built without access to
 		// the persona or its session, which is what makes it byte-identical across a run's personas.
@@ -94,6 +94,7 @@ public static class SessionPlanner
 			? BuildFirstUser(repo, delta, headSha, intent)
 			: BuildContinuedDelta(repo, delta, headSha, own))
 			+ ConventionsNote(conventions)
+			+ DecisionsNote(decisions, delta, context)
 			+ ContextNote(context)
 			+ OmittedNote(omitted)
 			+ ConversationNote(comments));
@@ -393,6 +394,13 @@ public static class SessionPlanner
 	// is data the model can weigh rather than an instruction it inherits.
 	private static string ConventionsNote(RepoConventions? conventions) =>
 		conventions?.PromptBlock() ?? string.Empty;
+
+	// The decisions this turn's code cites, in the user turn for the reason conventions are. The
+	// citations are scanned from the delta and context this request actually carries, so a turn the
+	// shrink ladder rebuilt smaller also attaches fewer decisions. Persona-independent, so it joins
+	// the shared message without splitting the prefix cache.
+	private static string DecisionsNote(DecisionLibrary? decisions, Diff delta, ContextSelection? context) =>
+		CitedDecisions.Block(decisions, delta, context);
 
 	// Current text of the changed files, so a diff-tier persona can see the guard that sits five
 	// lines above the hunk instead of reporting it missing. The diff stays the subject of the
