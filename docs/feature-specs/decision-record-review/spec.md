@@ -8,7 +8,7 @@ relations:
 # Feature Spec: Decision record review
 
 ## Status
-**Draft**
+**Draft.** Phase 1's config and workflow are in place; its cost reading and pre-enable test are open.
 
 | Field        | Value       |
 |--------------|-------------|
@@ -20,7 +20,7 @@ relations:
 
 A decision record changes cheaply only before it merges. The panel reviews a record today as if it were code, looking
 for defects. This feature gives records a review aimed at what they need: alternatives with the condition under which
-each wins, claims about the code checked against the code, observable falsifiers, and conflicts with other decisions.
+each wins, claims about the code checked against the code the review is shown, observable falsifiers, and conflicts with other decisions.
 The decisions are in [adr.md](adr.md). The survey that preceded them is [[decision-record-review]].
 
 ## Affected layers
@@ -40,16 +40,16 @@ Each phase ships on its own and gates the next.
 
 ### Phase 1: Record config and workflow (no code)
 
-- [ ] Decision records in this repository go through pull requests ([[decision-record-review-adr/D1]]).
-- [ ] `.github/peanut-gallery-records.json` holds the record panel ([[decision-record-review-adr/D2]]):
-      `panel: fixed`, `comment: perPersona`, one agent-tier persona with id `record-reviewer`.
-- [ ] The persona's `systemPrompt` carries the record rules from [[decision-record-review-adr/D4]], including the
+- [x] Decision records in this repository go through pull requests ([[decision-record-review-adr/D1]]).
+- [x] `.github/peanut-gallery-records.json` holds the record panel ([[decision-record-review-adr/D2]]):
+      `panel: fixed`, `comment: perPersona`, one diff-tier persona with id `record_reviewer` ([[adr-retire-agent-tier/D1]]).
+- [x] The persona's `systemPrompt` carries the record rules from [[decision-record-review-adr/D4]], including the
       request to move an author's answer into the record ([[decision-record-review-adr/D8]]).
-- [ ] `.github/workflows/record-review.yml` runs it on `pull_request` with `paths:` matching `docs/adr/**`,
+- [x] `.github/workflows/record-review.yml` runs it on `pull_request` with `paths:` matching `docs/adr/**`,
       `docs/feature-specs/**/adr.md` and `docs/service-specs/**/adr.md`. It uses its own concurrency
       group, `peanut-gallery-records-<pr>`, with the default `queue: single` and `cancel-in-progress: false`, and does not set
       `commit-status` ([[decision-record-review-adr/D2]]).
-- [ ] It carries the same fork gate and bot guard as `autoreview.yml`. It does not run on `issue_comment`. It runs on
+- [x] It carries the same fork gate and bot guard as `autoreview.yml`. It does not run on `issue_comment`. It runs on
       every push while the pull request's diff changes a record, and reads an author's answer on the next push
       ([[decision-record-review-adr/D8]]).
 - [ ] The record persona's input tokens and wall time per run are read from the run-metrics ledger, or from the job
@@ -57,6 +57,12 @@ Each phase ships on its own and gates the next.
 - [ ] Before enabling, a test pull request that changes code and a record confirms that the record workflow posts no
       commit status, that the main workflow's status and comments are unchanged, and how often the two ledger writes
       collide.
+
+### Phase 1b: Open questions
+
+- [x] The record persona's `systemPrompt` carries the open-questions rule ([[decision-record-review-adr/D10]]).
+- [x] `record-review.yml`'s `paths:` adds `docs/feature-specs/**/spec.md` and `docs/service-specs/**/spec.md`.
+- [ ] Phase 2's case set gains an open question with a known answer in the repository, planted in a spec.
 
 ### Phase 2: Planted-defect evaluation
 
@@ -85,7 +91,11 @@ Built only if phase 2 shows the phase 1 reviewer finds planted defects that the 
 ### Phase 4: Docket context
 
 - [ ] The record persona's first turn carries, in the user turn, the title and status of every decision in the
-      repository and the full text of decisions the changed record relates to or cites.
+      repository and the full text of decisions the changed record relates to or cites, within the cited-decisions
+      block's byte budget, in this order: the full texts that fit; the title and status of each related or cited
+      decision whose text did not fit, as [[cited-decisions]] names an over-budget decision; then the title-and-status
+      list of every other decision, ordered by decision id. Only that last list is cut when the budget runs out, and
+      the block states how many decisions it left out.
 - [ ] The decision reader is the one [[cited-decisions]] builds. The two features share it.
 - [ ] Where the repository runs docket, `docket delta` output is attached as well. Its limit is stated in the block:
       a body rewrite under the same title is not reported.
@@ -95,8 +105,8 @@ Built only if phase 2 shows the phase 1 reviewer finds planted defects that the 
 - **Cost.** The median input tokens of a record review are computed over every record run: the ledger's entries, plus
   the job log's `PG_METRICS` line for any run whose ledger entry was lost. `peanut-gallery metrics` reads only ledgers,
   so the job-log runs are added by hand until a race-free ledger write exists. If the median exceeds four times
-  the median of a code review on the same repository, the diff-tier fallback in [[decision-record-review-adr/D6]] is
-  evaluated.
+  the median of a code review on the same repository, record review's place in the pipeline is
+  revisited. The record reviewer runs at the diff tier ([[adr-retire-agent-tier/D1]]).
 - **Trust.** Record text, tool output and docket output are user-turn data ([[adr-0003]]).
 - **Diff size.** A long record is the file most likely to be dropped by the 128 KB diff cap. The record config's
   `ignoreGlobs` drops `src/**` and `tests/**`, so a mixed pull request does not crowd the record out.

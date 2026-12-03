@@ -129,4 +129,39 @@ public class DiffFilterTests
 	{
 		Assert.Equal(expected, Glob.IsMatch(pattern, path));
 	}
+
+	[Fact]
+	public void A_shrink_retry_sends_a_subset_of_the_first_requests_files()
+	{
+		// 500 files of 120 bytes under a 48960-byte budget: the first request keeps 408 of them, but
+		// the newlines joining them put its raw diff over the ladder's 48 KiB cap, so that cap is
+		// tried - and, uncapped, would keep 409.
+		var segments = Enumerable.Range(0, 500).Select(i =>
+		{
+			var head = $"diff --git a/f{i:000}.cs b/f{i:000}.cs\n@@ -0,0 +1 @@\n+";
+			return head + new string('x', 120 - head.Length);
+		});
+		var diff = Diff.Parse(string.Join("\n", segments));
+		Assert.All(diff.Files, f => Assert.Equal(120, System.Text.Encoding.UTF8.GetByteCount(f.Segment)));
+		var policy = new DiffFilterPolicy([], 48960);
+
+		var first = DiffFilter.Apply(diff, policy);
+		var shapes = PromptReduction.Ladder(false, first.Diff.Raw.Length);
+		Assert.Contains(shapes, s => s.DiffMaxBytes == 48 * 1024);
+
+		var firstFiles = first.Diff.Files.Select(f => f.Path).ToHashSet();
+		foreach (var cap in shapes.Select(s => s.DiffMaxBytes).OfType<int>())
+		{
+			var retry = DiffFilter.Apply(diff, policy.CappedAt(cap));
+			Assert.Subset(firstFiles, retry.Diff.Files.Select(f => f.Path).ToHashSet());
+		}
+	}
+
+	[Theory]
+	[InlineData(200_000, 48 * 1024, 48 * 1024)]
+	[InlineData(48 * 1024, 48 * 1024, 48 * 1024)]
+	[InlineData(48960, 48 * 1024, 48960)]
+	[InlineData(null, 24 * 1024, 24 * 1024)]
+	public void A_cap_lowers_the_budget_and_never_raises_it(int? maxBytes, int cap, int expected) =>
+		Assert.Equal(expected, new DiffFilterPolicy([], maxBytes).CappedAt(cap).ByteBudget());
 }

@@ -51,20 +51,23 @@ internal static class Commands
 
 	public static int Validate(Args a)
 	{
-		var config = LoadConfig(a);
-		var problems = ConfigValidation.Validate(config);
-		if (problems.Count == 0)
+		// The retired-tier notice is left to the warnings below, so each such persona is named once.
+		var (config, agentTier) = LoadConfigDecoded(a, announceRetiredTier: false);
+		var problems = ConfigValidation.Validate(config, agentTier);
+		foreach (var problem in problems)
 		{
-			Console.WriteLine("config OK");
+			var label = problem.Severity == ConfigSeverity.Warning ? "warning: " : "";
+			Console.Error.WriteLine($"  {problem.Scope}: {label}{problem.Message}");
+		}
+
+		var warnings = problems.Count(p => p.Severity == ConfigSeverity.Warning);
+		if (!ConfigValidation.HasErrors(problems))
+		{
+			Console.WriteLine(warnings == 0 ? "config OK" : $"config OK, {warnings} warning(s)");
 			return 0;
 		}
 
-		foreach (var problem in problems)
-		{
-			Console.Error.WriteLine($"  {problem.Scope}: {problem.Message}");
-		}
-
-		Console.Error.WriteLine($"{problems.Count} problem(s) found");
+		Console.Error.WriteLine($"{problems.Count - warnings} problem(s) found");
 		return 1;
 	}
 
@@ -118,7 +121,15 @@ internal static class Commands
 			Console.Error.WriteLine($"applying repo conventions from {localConventions.Paths}");
 		}
 
-		var tasks = ReviewPlanner.Plan(config, repo, diff, localConventions);
+		// A local review has no pull request and so no base revision: cited decisions are read
+		// from the checkout, and the block says so.
+		var cited = CitationScanner.Scan(diff);
+		var localDecisions = cited.Count == 0
+			? null
+			: await (DecisionsReader(config.FindRepo(repo)?.Path, gh: null, "", "", baseRevision: null)?.ReadAsync(cited)
+				?? Task.FromResult<DecisionLibrary?>(null));
+
+		var tasks = ReviewPlanner.Plan(config, repo, diff, localConventions, localDecisions);
 
 		if (tasks.Count == 0)
 		{
@@ -167,6 +178,110 @@ internal static class Commands
 
 	/// <summary>Hard ceiling on what we will even read; the planner caps what it actually sends.</summary>
 	private const int MaxConventionsBytes = 64 * 1024;
+
+	/// <summary>Bound on the markdown files listed for the decision index, against a pathological tree.</summary>
+	private const int MaxIndexedDocs = 10_000;
+
+	/// <summary>
+	/// The reader for the decisions this run's code cites, or null when there is no checkout to
+	/// index. The index comes from the checkout's markdown files; each cited doc is read from the
+	/// contents API at <paramref name="baseRevision"/>, or from the checkout when there is none (an
+	/// offline run, or no token). Reads take the same per-file ceiling and containment checks as
+	/// whole-file context, because a doc's path is the pull request's to choose.
+	///
+	/// <para>On a comment-triggered run the checkout is the default branch rather than the PR head,
+	/// so a doc the PR adds is not indexed. Its citations then read as unresolved, which the block
+	/// says rather than guessing.</para>
+	/// </summary>
+	private static CitedDecisionsReader? DecisionsReader(
+		string? repoRoot, GitHubClient? gh, string owner, string repoSlug, string? baseRevision)
+	{
+		if (string.IsNullOrWhiteSpace(repoRoot) || !Directory.Exists(repoRoot))
+		{
+			return null;
+		}
+
+		var root = Path.GetFullPath(repoRoot);
+		var online = gh is not null && !string.IsNullOrEmpty(baseRevision);
+		return new CitedDecisionsReader(
+			_ => Task.FromResult(ListMarkdown(root)),
+			async (path, revision, token) => revision is null
+				? ReadDecisionFile(root, path)
+				: AsText(await gh!.GetFileBytesAsync(owner, repoSlug, path, revision, MaxContextFileBytes, token)),
+			online ? baseRevision : null,
+			Console.Error.WriteLine);
+
+		static string? AsText(byte[]? bytes)
+		{
+			if (bytes is null || bytes.Length == 0)
+			{
+				return null;
+			}
+
+			var text = System.Text.Encoding.UTF8.GetString(bytes);
+			return text.Contains('\0') ? null : text;
+		}
+	}
+
+	/// <summary>
+	/// The checkout's markdown files as repo-relative '/' paths. Linked directories are not entered
+	/// and a file that resolves outside the root is not listed; <c>.git</c> is skipped.
+	/// </summary>
+	private static IReadOnlyList<string> ListMarkdown(string root)
+	{
+		var options = new EnumerationOptions
+		{
+			RecurseSubdirectories = true,
+			IgnoreInaccessible = true,
+			AttributesToSkip = FileAttributes.ReparsePoint,
+			MatchCasing = MatchCasing.CaseInsensitive,
+			MatchType = MatchType.Simple,
+		};
+
+		var found = new List<string>();
+		foreach (var full in Directory.EnumerateFiles(root, "*.md", options))
+		{
+			var relative = Path.GetRelativePath(root, full).Replace('\\', '/');
+			if (relative.StartsWith(".git/", StringComparison.Ordinal)
+				|| !FileSystemSafety.ResolvesInsideRoot(root, full))
+			{
+				continue;
+			}
+
+			found.Add(relative);
+		}
+
+		var kept = CitedDecisionsReader.CapListing(found, MaxIndexedDocs, out var dropped);
+		if (dropped > 0)
+		{
+			Console.Error.WriteLine(
+				$"[decisions] indexing {MaxIndexedDocs} of {found.Count} markdown files (docs/ first); {dropped} left out");
+		}
+
+		return kept;
+	}
+
+	/// <summary>One decision document's text from the checkout, or null when it is missing, empty,
+	/// binary, over the per-file ceiling, unreadable, or resolves outside the repo.</summary>
+	private static string? ReadDecisionFile(string root, string path)
+	{
+		try
+		{
+			var full = Path.GetFullPath(Path.Combine(root, path));
+			if (!FileSystemSafety.ResolvesInsideRoot(root, full) || !File.Exists(full)
+				|| new FileInfo(full).Length > MaxContextFileBytes)
+			{
+				return null;
+			}
+
+			var text = File.ReadAllText(full);
+			return string.IsNullOrWhiteSpace(text) || text.Contains('\0') ? null : text;
+		}
+		catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException)
+		{
+			return null;
+		}
+	}
 
 	/// <summary>
 	/// The conventions that govern this change in the checkout: the repo-wide file at the root,
@@ -450,6 +565,9 @@ internal static class Commands
 		// The branch this PR merges into. Carried out of the block below so the #178 baseline can be
 		// resolved as base...headSha rather than from the PR's moving head - see ResolveBaselineAsync.
 		string? baseRef = null;
+		// The base commit the same fetch reported. Decision docs are read at this, not at baseRef: a
+		// branch name resolves afresh on each read, so a base that moves mid-run would mix trees.
+		string? baseSha = null;
 		if (offlineDiff is not null)
 		{
 			headSha = "local";
@@ -474,6 +592,7 @@ internal static class Commands
 			var pull = await gh.GetPullRequestAsync(owner, repoSlug, pr);
 			headSha = pull.HeadSha;
 			baseRef = pull.BaseRef;
+			baseSha = pull.BaseSha;
 			intent = new PullRequestIntent(pull.Title, pull.Body);
 
 			// Action-owned safety gate #2: forks don't receive secrets and shouldn't consume
@@ -649,6 +768,11 @@ internal static class Commands
 			Console.Error.WriteLine($"applying repo conventions from {conventions.Paths}");
 		}
 
+		// Built here, used only if some turn's code cites a decision: the reader lists nothing until
+		// then. Base-revision reads need the PR's base commit, so an offline run reads the checkout.
+		var decisionsReader = DecisionsReader(
+			config.FindRepo(configRepo)?.Path, offlineDiff is null ? gh : null, owner, repoSlug, baseSha);
+
 		// The shared review-orchestration fold. Each persona's session advances concurrently
 		// (independent comment + state); a slow/hung persona is deadline-bounded and degrades to a
 		// failure comment for that persona, never stalling the run. Progress goes to stderr.
@@ -672,7 +796,8 @@ internal static class Commands
 					// Same anchoring as the baseline, at the last reviewed commit instead of the head.
 					PriorBaselineSource: offlineDiff is null && gh is not null && !string.IsNullOrEmpty(baseRef)
 						? async (sha, _) => Diff.Parse(await gh.GetCompareDiffAsync(owner, repoSlug, baseRef, sha))
-						: null),
+						: null,
+					DecisionsSource: decisionsReader is null ? null : decisionsReader.ReadAsync),
 				log: Console.Error.WriteLine);
 		}
 		catch (DiffTooLargeException e)
@@ -919,7 +1044,10 @@ internal static class Commands
 		return (parts[0], parts[1]);
 	}
 
-	private static PeanutConfig LoadConfig(Args a)
+	private static PeanutConfig LoadConfig(Args a) => LoadConfigDecoded(a, announceRetiredTier: true).Config;
+
+	private static (PeanutConfig Config, IReadOnlyList<string> AgentTierPersonaIds) LoadConfigDecoded(
+		Args a, bool announceRetiredTier)
 	{
 		var path = a.GetOr("config", "peanut.json");
 		if (!File.Exists(path))
@@ -927,7 +1055,7 @@ internal static class Commands
 			throw new CliError($"config not found: {path} (run `peanut-gallery init` to scaffold one)");
 		}
 
-		var config = ConfigIo.Load(path);
+		var (config, agentTier) = ConfigIo.LoadDecoded(path);
 
 		// Empty is "no override": a workflow that forwards an unset input passes `--model ""`.
 		var model = a.Get("model");
@@ -961,7 +1089,15 @@ internal static class Commands
 			Console.Error.WriteLine(notice);
 		}
 
-		return config;
+		// Same channel, same reason: a persona that asked for the retired agent tier reviews at the
+		// diff tier, and the run's log should say which ones rather than leave a cheaper review
+		// unexplained.
+		if (announceRetiredTier && TierRetirement.Notice(agentTier) is { } tierNotice)
+		{
+			Console.Error.WriteLine(tierNotice);
+		}
+
+		return (config, agentTier);
 	}
 
 	private static Diff LoadDiff(Args a)

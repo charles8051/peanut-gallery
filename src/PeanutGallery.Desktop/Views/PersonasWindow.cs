@@ -59,16 +59,24 @@ public sealed class PersonasWindow : Window
     {
         _body.Children.Clear();
 
-        var library = _store.Load();
+        var (library, agentTier) = _store.LoadDecoded();
         var libraryIds = new HashSet<string>(library.Select(p => p.Id), System.StringComparer.Ordinal);
 
         _body.Children.Add(Section("Built-in", "Ship with the tool · read-only",
             BuiltInPersonas.All.Select(p => Card(p, PersonaScope.BuiltIn, libraryIds.Contains(p.Id)))));
 
+        // A library file that still says "tier": "agent" now reviews at the diff tier and is
+        // rewritten as "diff" on the next save; name it rather than change its meaning silently.
+        IEnumerable<Control> libraryCards = library.Count == 0
+            ? new[] { EmptyNote("Copy a built-in persona here to start your library.") }
+            : library.Select(p => Card(p, PersonaScope.Library, alreadyInLibrary: true));
+        if (TierRetirement.Notice(agentTier) is { } tierNotice)
+        {
+            libraryCards = libraryCards.Prepend(new TextBlock { Text = tierNotice, FontSize = 12, Foreground = Palette.Text2, TextWrapping = TextWrapping.Wrap });
+        }
+
         _body.Children.Add(Section("My library", $"On disk · usable by app and one-shot reviews · {library.Count} persona(s)",
-            library.Count == 0
-                ? new[] { EmptyNote("Copy a built-in persona here to start your library.") }
-                : library.Select(p => Card(p, PersonaScope.Library, alreadyInLibrary: true))));
+            libraryCards));
 
         _body.Children.Add(Section("This repo", "Committed in a repo · the only scope CI can use",
             new[] { EmptyNote("Repo-scoped personas (from a repo's committed config) and import arrive in a later slice.") }));
