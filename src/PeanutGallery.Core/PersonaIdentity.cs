@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Frozen;
 using System.Collections.Generic;
 using System.Text;
 
@@ -28,7 +29,7 @@ public static class PersonaIdentity
 	/// would be taken for that comment, and its state read as that comment's.
 	/// </summary>
 	public static IReadOnlySet<string> Reserved { get; } =
-		new HashSet<string>(StringComparer.OrdinalIgnoreCase) { PanelCommentRenderer.PanelId, "metrics", "diff-too-large" };
+		new[] { PanelCommentRenderer.PanelId, "metrics", "diff-too-large" }.ToFrozenSet(StringComparer.OrdinalIgnoreCase);
 
 	/// <summary>
 	/// Lowercase, alphanumeric-and-hyphen slug of <paramref name="lens"/>: runs of anything else

@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using System.Linq;
 using CsCheck;
 using PeanutGallery.Core;
@@ -17,6 +18,14 @@ public class ReservedPersonaIdTests
 		Assert.True(MetricsLedger.IsLedger(CommentRenderer.Marker("metrics")));
 		Assert.Equal(DiffLimit.Marker, CommentRenderer.Marker("diff-too-large"));
 		Assert.Equal(3, PersonaIdentity.Reserved.Count);
+	}
+
+	[Fact]
+	public void The_reserved_set_cannot_be_cast_back_and_changed()
+	{
+		Assert.ThrowsAny<System.NotSupportedException>(
+			() => ((ICollection<string>)PersonaIdentity.Reserved).Remove(PanelCommentRenderer.PanelId));
+		Assert.Contains(PanelCommentRenderer.PanelId, PersonaIdentity.Reserved);
 	}
 
 	[Theory]
