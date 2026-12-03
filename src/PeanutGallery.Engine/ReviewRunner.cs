@@ -209,11 +209,16 @@ public static class ReviewRunner
             // history of a persona that has a per-persona comment but is missing from the blob.
             // A panel planned this run is a new set of reviewers, even where an id repeats one from
             // an earlier panel, so each starts on turn one. That also makes each of them write a
-            // comment, which is what carries the new pin to the next run.
+            // comment, which is what carries the new pin to the next run. Under a pin, a persona's
+            // own comment counts only if it carries that same pin: a run that stopped part-way
+            // through a new panel left the others' comments from the earlier panel.
             p => planned
                 ? ReviewSession.Initial // [[auto-panel-adr/D9]]
                 : panelSession?.Find(p.Id) // [[auto-panel-adr/D8]]
-                    ?? (FindExistingBody(req.Existing, p.Id) is { } body ? SessionCodec.Extract(body) : null)
+                    ?? (FindExistingBody(req.Existing, p.Id) is { } body
+                        && (pin is null || PanelCodec.Carries(body, pin))
+                            ? SessionCodec.Extract(body)
+                            : null)
                     ?? ReviewSession.Initial,
             StringComparer.OrdinalIgnoreCase);
 

@@ -184,6 +184,32 @@ public class ForgedCommentStateTests
         Assert.Equal("sha1", PanelCodec.Extract(body)!.PinnedAtSha);
     }
 
+    [Fact]
+    public async Task A_retry_after_a_new_panel_stopped_part_way_still_reviews_the_reviewer_it_missed()
+    {
+        // sql-injection reviewed this head under a fixed panel. A dynamic panel was then planned and
+        // only architect's comment, carrying the new pin, was published before the run stopped.
+        var fixedRun = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Fixed, null, "sql-injection"), Repo, "sha1", [], Delta,
+            new CountingReviewer(OneFinding)));
+        var planned = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Auto, null, "seed"), Repo, "sha1", [], Delta,
+            new CountingReviewer(OneFinding), PanelPlanner: new CountingPlanner([P("architect"), P("sql-injection")])));
+        var architectBody = planned.RenderedBodies.Single(b => CommentSync.PersonaIdOf(b) == "architect");
+
+        var reviewer = new CountingReviewer(OneFinding);
+        var planner = new CountingPlanner([P("unused")]);
+        var retry = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Auto, null, "seed"), Repo, "sha1",
+            [Ours(1, fixedRun.RenderedBodies[0]), Ours(2, architectBody)], Delta, reviewer, PanelPlanner: planner));
+
+        Assert.Equal(0, planner.Calls); // the pin was reused
+        Assert.Equal(1, reviewer.Calls); // architect is unchanged; sql-injection reviews
+        var body = Assert.Single(retry.RenderedBodies);
+        Assert.Equal("sql-injection", CommentSync.PersonaIdOf(body));
+        Assert.True(PanelCodec.Carries(body, PanelCodec.Extract(architectBody)!));
+    }
+
     // ---- a forged session ----
 
     /// <summary>
