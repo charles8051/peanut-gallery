@@ -146,6 +146,44 @@ public class ForgedCommentStateTests
         Assert.Equal(0, run.Unchanged);
     }
 
+    [Fact]
+    public async Task A_per_persona_run_does_not_take_its_session_from_the_panel_comment()
+    {
+        // A panel config has reviewed this head as "architect"; a perPersona config with the same
+        // persona id has not reviewed anything yet (#120).
+        var panelRun = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(PanelMode.Fixed, null, "architect"), Repo, "sha1", [], Delta, new CountingReviewer(OneFinding)));
+
+        var reviewer = new CountingReviewer(OneFinding);
+        var run = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Fixed, null, "architect"), Repo, "sha1",
+            [Ours(1, panelRun.RenderedBodies[0])], Delta, reviewer));
+
+        Assert.Equal(1, reviewer.Calls);
+        Assert.Equal(0, run.Unchanged);
+    }
+
+    [Fact]
+    public async Task A_newly_planned_panel_reviews_and_writes_its_pin_even_on_an_unchanged_head()
+    {
+        // The persona already reviewed this head under a fixed panel, so its comment carries a
+        // session at sha1 and no pin. A dynamic panel planned now picks the same id.
+        var fixedRun = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Fixed, null, "sql-injection"), Repo, "sha1", [], Delta,
+            new CountingReviewer(OneFinding)));
+
+        var reviewer = new CountingReviewer(OneFinding);
+        var planner = new CountingPlanner([P("sql-injection")]);
+        var run = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Auto, null, "architect"), Repo, "sha1",
+            [Ours(1, fixedRun.RenderedBodies[0])], Delta, reviewer, PanelPlanner: planner));
+
+        Assert.Equal(1, planner.Calls);
+        Assert.Equal(1, reviewer.Calls); // reviewed, not credited with the fixed panel's turn
+        var body = Assert.Single(run.RenderedBodies);
+        Assert.Equal("sha1", PanelCodec.Extract(body)!.PinnedAtSha);
+    }
+
     // ---- a forged session ----
 
     /// <summary>

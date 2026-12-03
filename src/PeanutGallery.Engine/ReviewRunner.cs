@@ -172,8 +172,13 @@ public static class ReviewRunner
 
         // Who reviews. In fixed mode this is just the configured panel; in a dynamic mode the
         // panel is planned once at PR-open and pinned, then reused verbatim on every later turn.
-        var panelSession = FindPanelSession(req.Existing);
-        var (panel, pin) = await ResolvePanelAsync(req, pairs, policy, budget, log, ct);
+        var isPanel = (req.Config.Comment ?? CommentMode.PerPersona) == CommentMode.Panel;
+        var (panel, pin, planned) = await ResolvePanelAsync(req, isPanel, pairs, policy, budget, log, ct);
+
+        // The panel comment's sessions belong to a panel-mode run. A perPersona run on the same PR
+        // is another config, and its sessions live in its own comments (#120). A panel planned this
+        // run inherits no sessions (see priors below).
+        var panelSession = isPanel && !planned ? FindPanelSession(req.Existing) : null; // [[auto-panel-adr/D9]]
         if (panel.Count == 0)
         {
             return new ReviewRunResult([]);
@@ -202,9 +207,14 @@ public static class ReviewRunner
             // Find, not For: For() manufactures a fresh session for a persona the blob does not
             // carry, which would satisfy this ?? chain and skip the legacy fallback - dropping the
             // history of a persona that has a per-persona comment but is missing from the blob.
-            p => panelSession?.Find(p.Id) // [[auto-panel-adr/D8]]
-                ?? (FindExistingBody(req.Existing, p.Id) is { } body ? SessionCodec.Extract(body) : null)
-                ?? ReviewSession.Initial,
+            // A panel planned this run is a new set of reviewers, even where an id repeats one from
+            // an earlier panel, so each starts on turn one. That also makes each of them write a
+            // comment, which is what carries the new pin to the next run.
+            p => planned
+                ? ReviewSession.Initial // [[auto-panel-adr/D9]]
+                : panelSession?.Find(p.Id) // [[auto-panel-adr/D8]]
+                    ?? (FindExistingBody(req.Existing, p.Id) is { } body ? SessionCodec.Extract(body) : null)
+                    ?? ReviewSession.Initial,
             StringComparer.OrdinalIgnoreCase);
 
         var conversation = req.Config.Conversation ?? ConversationPolicy.Default;
@@ -218,8 +228,6 @@ public static class ReviewRunner
         {
             return reconciled;
         }
-
-        var isPanel = (req.Config.Comment ?? CommentMode.PerPersona) == CommentMode.Panel;
 
         // Post each persona's work AS IT LANDS (#116). Batching every write to the end of the run
         // meant one hung persona could take three finished reviews down with it when the job hit
@@ -861,8 +869,8 @@ public static class ReviewRunner
     /// (<see cref="PanelResolution.Settle"/>). Reviewing with nobody would render as a clean review, so
     /// it is never an outcome.</para>
     /// </summary>
-    private static async Task<(IReadOnlyList<Persona> Panel, PinnedPanel? Pin)> ResolvePanelAsync(
-        ReviewRunRequest req, IReadOnlyList<ReviewTask> pairs, DiffFilterPolicy policy, TimeSpan budget,
+    private static async Task<(IReadOnlyList<Persona> Panel, PinnedPanel? Pin, bool Planned)> ResolvePanelAsync(
+        ReviewRunRequest req, bool isPanel, IReadOnlyList<ReviewTask> pairs, DiffFilterPolicy policy, TimeSpan budget,
         Action<string>? log, CancellationToken ct)
     {
         var configured = pairs.Select(p => p.Persona).ToList();
@@ -870,13 +878,12 @@ public static class ReviewRunner
 
         // Found by scanning every comment, not by persona id: on a later turn we do not yet know
         // the ids - they come FROM the pin. That circularity is why the marker is panel-scoped.
-        var existingPin = FindPin(
-            req.Existing, isPanel: (req.Config.Comment ?? CommentMode.PerPersona) == CommentMode.Panel);
+        var existingPin = FindPin(req.Existing, isPanel);
         var decision = PanelResolution.Resolve(mode, existingPin, configured);
 
         if (decision.Source == PanelSource.Configured)
         {
-            return (decision.Panel, null);
+            return (decision.Panel, null, false);
         }
 
         // Resolve only reports Pinned for a non-null pin, but the invariant lives in another file;
@@ -895,7 +902,7 @@ public static class ReviewRunner
 
             log?.Invoke($"[panel] reusing the panel pinned at {Sha.Short(existingPin.PinnedAtSha)}: " +
                 $"{string.Join(", ", safe.Select(p => p.Id))}");
-            return (safe, existingPin);
+            return (safe, existingPin, false);
         }
 
         // Nothing pinned yet in a dynamic mode: plan one, once.
@@ -937,12 +944,12 @@ public static class ReviewRunner
         {
             log?.Invoke("[panel] no panel could be planned; reviewing with the configured panel, unpinned, " +
                 "so the next run plans again");
-            return (planned.Panel, null);
+            return (planned.Panel, null, false);
         }
 
         log?.Invoke($"[panel] pinning {planned.Panel.Count} reviewer(s) at {Sha.Short(req.HeadSha)}: " +
             $"{string.Join(", ", planned.Panel.Select(p => p.Id))}");
-        return (planned.Panel, new PinnedPanel(planned.Panel, mode, req.HeadSha, req.Config.Orchestrator?.ToString()));
+        return (planned.Panel, new PinnedPanel(planned.Panel, mode, req.HeadSha, req.Config.Orchestrator?.ToString()), true);
     }
 
     /// <summary>
@@ -1132,8 +1139,8 @@ public static class ReviewRunner
     ///
     /// <para>Read only from the comments this run's comment mode writes: the panel comment in panel
     /// mode, the per-persona comments otherwise. A config in one comment mode never adopts a pin
-    /// written in the other. Two configs in the SAME mode are not told apart: nothing in a comment
-    /// names the config that wrote it (#121).</para>
+    /// written in the other. Two configs in the same mode on one PR are not supported: nothing in a
+    /// comment names the config that wrote it.</para>
     /// </summary>
     private static PinnedPanel? FindPin(IReadOnlyList<ExistingComment> existing, bool isPanel)
     {

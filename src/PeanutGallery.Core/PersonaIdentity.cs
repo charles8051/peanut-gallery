@@ -23,6 +23,14 @@ public static class PersonaIdentity
 	private const string Fallback = "reviewer";
 
 	/// <summary>
+	/// Ids whose comment marker (<see cref="CommentRenderer.Marker"/>) is already another comment's:
+	/// the panel comment, the metrics ledger and the diff-too-large notice. A persona holding one
+	/// would be taken for that comment, and its state read as that comment's.
+	/// </summary>
+	public static IReadOnlySet<string> Reserved { get; } =
+		new HashSet<string>(StringComparer.OrdinalIgnoreCase) { PanelCommentRenderer.PanelId, "metrics", "diff-too-large" };
+
+	/// <summary>
 	/// Lowercase, alphanumeric-and-hyphen slug of <paramref name="lens"/>: runs of anything else
 	/// collapse to a single hyphen, and leading/trailing hyphens are trimmed.
 	/// </summary>
@@ -64,12 +72,14 @@ public static class PersonaIdentity
 
 	/// <summary>
 	/// <paramref name="candidate"/> if free, else the first <c>candidate-2</c>, <c>candidate-3</c>…
-	/// that is not in <paramref name="taken"/>. Two personas sharing an id would fight over one
-	/// comment, so a collision has to be resolved before the panel is pinned, not after.
+	/// that is not in <paramref name="taken"/> or <see cref="Reserved"/>. Two personas sharing an id
+	/// would fight over one comment, so a collision has to be resolved before the panel is pinned,
+	/// not after.
 	/// </summary>
 	public static string MakeUnique(IReadOnlyCollection<string> taken, string candidate)
 	{
 		var seen = new HashSet<string>(taken, StringComparer.OrdinalIgnoreCase);
+		seen.UnionWith(Reserved);
 		if (!seen.Contains(candidate))
 		{
 			return candidate;
