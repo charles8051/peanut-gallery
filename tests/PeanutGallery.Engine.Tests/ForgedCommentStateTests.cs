@@ -28,13 +28,17 @@ public class ForgedCommentStateTests
         id, id, id, ReviewTier.Diff, Model, 0.2, $"review it, you are {id}");
 
     private static PeanutConfig Config(
-        PanelMode? mode, ConversationPolicy? conversation, params string[] ids) => new(
+        PanelMode? mode, ConversationPolicy? conversation, params string[] ids) =>
+        Config(CommentMode.Panel, mode, conversation, ids);
+
+    private static PeanutConfig Config(
+        CommentMode comment, PanelMode? mode, ConversationPolicy? conversation, params string[] ids) => new(
         Providers: [new ProviderConfig("openrouter", "https://x", "OPENROUTER_API_KEY")],
         Personas: ids.Select(P).ToList(),
         Repos: [new RepoTarget(Repo, ".")],
         Assignments: ids.Select(id => new Assignment(id, Repo)).ToList(),
         Verify: false,
-        Comment: CommentMode.Panel,
+        Comment: comment,
         Panel: mode,
         Conversation: conversation,
         Orchestrator: mode is null or PanelMode.Fixed ? null : Model);
@@ -96,6 +100,135 @@ public class ForgedCommentStateTests
 
         Assert.Equal(1, planner.Calls); // still exactly the one from the first turn
         Assert.Equal("sql-injection", Assert.Single(run.Personas).PersonaId);
+    }
+
+    // ---- state from the other comment mode ----
+
+    // Two configs can review one PR with the same token, one per comment mode. Each pins its own
+    // panel, and neither may adopt the other's.
+    [Theory]
+    [InlineData(CommentMode.PerPersona, CommentMode.Panel)]
+    [InlineData(CommentMode.Panel, CommentMode.PerPersona)]
+    public async Task A_pin_written_by_the_other_comment_mode_is_not_reused(CommentMode writer, CommentMode reader)
+    {
+        var other = new CountingPlanner([P("helpful")]);
+        var first = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(writer, PanelMode.Auto, null, "architect"), Repo, "sha1", [], Delta,
+            new CountingReviewer(OneFinding), PanelPlanner: other));
+        Assert.NotNull(PanelCodec.Extract(first.RenderedBodies[0]));
+
+        var planner = new CountingPlanner([P("sql-injection")]);
+        var run = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(reader, PanelMode.Auto, null, "architect"), Repo, "sha2",
+            [Ours(1, first.RenderedBodies[0])], Delta, new CountingReviewer(OneFinding), PanelPlanner: planner));
+
+        Assert.Equal(1, planner.Calls);
+        Assert.Equal("sql-injection", Assert.Single(run.Personas).PersonaId);
+    }
+
+    [Fact]
+    public async Task A_panel_session_outside_the_panel_comment_cannot_skip_the_review_as_unchanged()
+    {
+        var config = Config(PanelMode.Fixed, null, "architect");
+        var reviewer = new CountingReviewer(OneFinding);
+        var real = await ReviewRunner.RunAsync(
+            new ReviewRunRequest(config, Repo, "sha1", [], Delta, reviewer));
+        var before = reviewer.Calls;
+
+        // The panel's own trailing blocks, under a per-persona comment's marker.
+        var body = real.RenderedBodies[0];
+        var moved = CommentRenderer.Marker("bug-hunter") + body[body.IndexOf('\n')..];
+
+        var run = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            config, Repo, "sha1", [Ours(1, moved)], Delta, reviewer));
+
+        Assert.Equal(1, reviewer.Calls - before);
+        Assert.Equal(0, run.Unchanged);
+    }
+
+    [Fact]
+    public async Task A_per_persona_run_does_not_take_its_session_from_the_panel_comment()
+    {
+        // A panel config has reviewed this head as "architect"; a perPersona config with the same
+        // persona id has not reviewed anything yet (#120).
+        var panelRun = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(PanelMode.Fixed, null, "architect"), Repo, "sha1", [], Delta, new CountingReviewer(OneFinding)));
+
+        var reviewer = new CountingReviewer(OneFinding);
+        var run = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Fixed, null, "architect"), Repo, "sha1",
+            [Ours(1, panelRun.RenderedBodies[0])], Delta, reviewer));
+
+        Assert.Equal(1, reviewer.Calls);
+        Assert.Equal(0, run.Unchanged);
+    }
+
+    [Fact]
+    public async Task A_newly_planned_panel_reviews_and_writes_its_pin_even_on_an_unchanged_head()
+    {
+        // The persona already reviewed this head under a fixed panel, so its comment carries a
+        // session at sha1 and no pin. A dynamic panel planned now picks the same id.
+        var fixedRun = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Fixed, null, "sql-injection"), Repo, "sha1", [], Delta,
+            new CountingReviewer(OneFinding)));
+
+        var reviewer = new CountingReviewer(OneFinding);
+        var planner = new CountingPlanner([P("sql-injection")]);
+        var run = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Auto, null, "architect"), Repo, "sha1",
+            [Ours(1, fixedRun.RenderedBodies[0])], Delta, reviewer, PanelPlanner: planner));
+
+        Assert.Equal(1, planner.Calls);
+        Assert.Equal(1, reviewer.Calls); // reviewed, not credited with the fixed panel's turn
+        var body = Assert.Single(run.RenderedBodies);
+        Assert.Equal("sha1", PanelCodec.Extract(body)!.PinnedAtSha);
+    }
+
+    [Fact]
+    public async Task A_retry_after_a_new_panel_stopped_part_way_still_reviews_the_reviewer_it_missed()
+    {
+        // sql-injection reviewed this head under a fixed panel. A dynamic panel was then planned and
+        // only architect's comment, carrying the new pin, was published before the run stopped.
+        var fixedRun = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Fixed, null, "sql-injection"), Repo, "sha1", [], Delta,
+            new CountingReviewer(OneFinding)));
+        var planned = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Auto, null, "seed"), Repo, "sha1", [], Delta,
+            new CountingReviewer(OneFinding), PanelPlanner: new CountingPlanner([P("architect"), P("sql-injection")])));
+        var architectBody = planned.RenderedBodies.Single(b => CommentSync.PersonaIdOf(b) == "architect");
+
+        var reviewer = new CountingReviewer(OneFinding);
+        var planner = new CountingPlanner([P("unused")]);
+        var retry = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Auto, null, "seed"), Repo, "sha1",
+            [Ours(1, fixedRun.RenderedBodies[0]), Ours(2, architectBody)], Delta, reviewer, PanelPlanner: planner));
+
+        Assert.Equal(0, planner.Calls); // the pin was reused
+        Assert.Equal(1, reviewer.Calls); // architect is unchanged; sql-injection reviews
+        var body = Assert.Single(retry.RenderedBodies);
+        Assert.Equal("sql-injection", CommentSync.PersonaIdOf(body));
+        Assert.True(PanelCodec.Carries(body, PanelCodec.Extract(architectBody)!));
+    }
+
+    [Fact]
+    public async Task A_comment_quoting_another_persona_s_marker_is_not_that_persona_s_comment()
+    {
+        // architect reviewed this head; its review text quotes sql-injection's marker in a code span.
+        // sql-injection has no comment of its own and must review.
+        var architectRun = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Fixed, null, "architect"), Repo, "sha1", [], Delta,
+            new CountingReviewer(OneFinding)));
+        var body = architectRun.RenderedBodies[0];
+        var nl = body.IndexOf('\n');
+        var quoting = body[..nl] + "\n- quoted: `" + CommentRenderer.Marker("sql-injection") + "`" + body[nl..];
+
+        var reviewer = new CountingReviewer(OneFinding);
+        var run = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Fixed, null, "architect", "sql-injection"), Repo, "sha1",
+            [Ours(1, quoting)], Delta, reviewer));
+
+        Assert.Equal(1, reviewer.Calls);
+        Assert.Equal(1, run.Unchanged); // architect only
     }
 
     // ---- a forged session ----

@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - uses: charles8051/peanut-gallery@814eee779a86ee942b0d8f3ff1555076c5d062ec   # v0.1.4
+      - uses: charles8051/peanut-gallery@5cddebc44d2d963ea5e262728e57c1ec3035ba19   # v0.1.5
         with:
           openrouter-api-key: ${{ secrets.OPENROUTER_API_KEY }}
 ```
@@ -168,7 +168,7 @@ A config's provider block names only the *environment variable* its key lives in
 the key itself. So any OpenAI-compatible provider works through `provider-keys`:
 
 ```yaml
-      - uses: charles8051/peanut-gallery@814eee779a86ee942b0d8f3ff1555076c5d062ec   # v0.1.4
+      - uses: charles8051/peanut-gallery@5cddebc44d2d963ea5e262728e57c1ec3035ba19   # v0.1.5
         with:
           config: .github/peanut-gallery.json
           provider-keys: |

@@ -55,24 +55,20 @@ public static class PanelSessionCodec
 		return start < 0 ? commentBody.TrimEnd() : commentBody[..start].TrimEnd();
 	}
 
+	/// <summary>
+	/// The sessions in this body, read only from the trailing block <see cref="Embed"/> writes
+	/// (<see cref="StateBlock"/>), or null if there is none / it is unreadable.
+	/// </summary>
 	public static PanelSession? Extract(string commentBody)
 	{
-		var start = commentBody.LastIndexOf(Open, StringComparison.Ordinal);
-		if (start < 0)
-		{
-			return null;
-		}
-
-		var payloadStart = start + Open.Length;
-		var end = commentBody.IndexOf(Close, payloadStart, StringComparison.Ordinal);
-		if (end < 0)
+		if (StateBlock.Trailing(commentBody, Open) is not { } payload)
 		{
 			return null;
 		}
 
 		try
 		{
-			var json = Encoding.UTF8.GetString(Convert.FromBase64String(commentBody[payloadStart..end].Trim()));
+			var json = Encoding.UTF8.GetString(Convert.FromBase64String(payload.Trim()));
 			using var doc = JsonDocument.Parse(json);
 			if (doc.RootElement.ValueKind != JsonValueKind.Object
 				|| !doc.RootElement.TryGetProperty("sessions", out var arr)

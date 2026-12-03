@@ -326,7 +326,7 @@ public class SessionTests
 	[Fact]
 	public void Living_comment_shows_progress_and_resolved_from_turn_two()
 	{
-		var prior = new ReviewSession("old", 1, "s", []);
+		var prior = new ReviewSession("old", 1, "s", [new Finding(Severity.Minor, "a.cs", 9, "fixed thing", "b")]);
 		var update = new SessionUpdate("s2",
 			[new Finding(Severity.Major, "a.cs", 2, "boom", "null")], ["fixed thing"], []);
 

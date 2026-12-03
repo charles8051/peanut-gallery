@@ -124,6 +124,25 @@ public class PanelPinningTests
 	}
 
 	[Fact]
+	public void A_legacy_pin_still_carries_the_pin_it_migrates_to()
+	{
+		// A retry reuses the pin it decoded, which is the migrated form. The comment it came from
+		// still holds the legacy bytes, and must still count as carrying that pin, or every persona
+		// is reviewed again.
+		var legacy = "You review one specific risk in this pull request. The block below is your assignment.\\n\\n===UNTRUSTED PANEL BRIEF===\\nLens: sql-injection\\n===END UNTRUSTED PANEL BRIEF===\\n\\nStay on that lens - another reviewer covers the rest, and a finding outside it is noise. Cite file:line. Report nothing rather than padding. High precision: if you cannot state a concrete failure scenario, do not raise it.";
+		var json = $$"""
+			{"mode":"seedandauto","sha":"s","personas":[{"id":"x","name":"X","lens":"sql-injection","tier":"diff","provider":"openrouter","model":"m","temperature":1.0,"prompt":"{{legacy}}"}]}
+			""";
+		var body = "<!-- peanut-gallery:x -->\nreview\n\n<!-- pg-panel:1:"
+			+ Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(json)) + " -->";
+
+		var migrated = PanelCodec.Extract(body)!;
+
+		Assert.True(PanelCodec.Carries(body, migrated));
+		Assert.False(PanelCodec.Carries(body, migrated with { PinnedAtSha = "other" }));
+	}
+
+	[Fact]
 	public void A_seed_personas_pinned_prompt_is_left_exactly_where_the_operator_put_it()
 	{
 		// The migration must not reach past convened personas. An operator's system prompt is

@@ -56,7 +56,7 @@ public class ConversationTests
 	[Fact]
 	public void Comment_renders_the_withdrawn_section()
 	{
-		var prior = new ReviewSession("old", 1, "s", []);
+		var prior = new ReviewSession("old", 1, "s", [new Finding(Severity.Major, "a.cs", 3, "intentional lock", "b")]);
 		var update = new SessionUpdate("s2", [], [], ["intentional lock"]);
 
 		var md = SessionCommentRenderer.Render(TestData.Architect, prior, update, "deadbeef");
