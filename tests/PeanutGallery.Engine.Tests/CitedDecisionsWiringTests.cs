@@ -73,14 +73,16 @@ public class CitedDecisionsWiringTests
 
 	private static async Task<(ReviewRunResult Run, Capturing Reviewer, List<string> Log)> RunWithAsync(
 		Diff diff, Func<IReadOnlyList<DecisionId>, CancellationToken, Task<DecisionLibrary?>>? source,
-		ReviewTier tier = ReviewTier.Diff, TimeSpan? personaBudget = null, TimeSpan? decisionsBudget = null)
+		ReviewTier tier = ReviewTier.Diff, TimeSpan? personaBudget = null, TimeSpan? decisionsBudget = null,
+		TimeProvider? time = null)
 	{
 		var reviewer = new Capturing();
 		var log = new List<string>();
 		var run = await ReviewRunner.RunAsync(
 			new ReviewRunRequest(
 				Config(tier), Repo, "sha1", [], (_, _) => Task.FromResult(diff), reviewer,
-				PersonaBudget: personaBudget, DecisionsSource: source, DecisionsBudget: decisionsBudget),
+				PersonaBudget: personaBudget, DecisionsSource: source, DecisionsBudget: decisionsBudget,
+				Time: time),
 			log: m => { lock (log) { log.Add(m); } });
 		return (run, reviewer, log);
 	}
@@ -129,15 +131,34 @@ public class CitedDecisionsWiringTests
 	[Fact]
 	public async Task A_lookup_that_never_answers_costs_the_block_and_not_the_turn()
 	{
-		// The lookup ignores its token and never completes, as a stalled read can. The turn must go
-		// on without the block once the lookup's budget is spent, well inside the persona's own.
+		// The lookup ignores its token and never completes, as a stalled read can. Both deadlines run
+		// on a clock only this test moves, and it moves past the lookup's budget and no further.
+		var clock = new ManualClock();
+		var personaBudget = TimeSpan.FromSeconds(30);
+		var lookupBudget = TimeSpan.FromSeconds(1);
+		var asked = new TaskCompletionSource<CancellationToken>(TaskCreationOptions.RunContinuationsAsynchronously);
 		var never = new TaskCompletionSource<DecisionLibrary?>();
 
-		var (run, reviewer, log) = await RunWithAsync(
-			Citing, (_, _) => never.Task, personaBudget: TimeSpan.FromSeconds(30),
-			decisionsBudget: TimeSpan.FromMilliseconds(50));
+		var running = RunWithAsync(
+			Citing,
+			(_, token) =>
+			{
+				asked.TrySetResult(token);
+				return never.Task;
+			},
+			personaBudget: personaBudget, decisionsBudget: lookupBudget, time: clock);
 
+		// Raised by the runner calling the lookup, by which point its deadline is armed.
+		var lookupToken = await asked.Task;
+		clock.Advance(lookupBudget);
+
+		// Timers fire inside Advance, so the lookup's own deadline has already cancelled its token.
+		// Without a lookup budget the token is the persona's, which has 29 s left.
+		Assert.True(lookupToken.IsCancellationRequested);
+
+		var (run, reviewer, log) = await running;
 		Assert.Equal(PersonaOutcome.Reviewed, Assert.Single(run.Personas).Outcome);
+		Assert.DoesNotContain(personaBudget, clock.Fired);
 		Assert.DoesNotContain(DecisionText, Msg.User(reviewer.First!));
 		Assert.Contains(log, l => l.Contains("could not read the cited decisions"));
 	}

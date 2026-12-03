@@ -128,6 +128,10 @@ public sealed record ReviewRunResult(IReadOnlyList<PersonaResult> Personas, stri
 /// Shorter than the persona's own budget, so a slow lookup costs the block and never the turn.
 /// Defaults to a quarter of <paramref name="PersonaBudget"/>.
 /// </param>
+/// <param name="Time">
+/// The clock the persona deadline and the decisions lookup budget run on; the system clock when
+/// null. A test passes a clock it advances itself.
+/// </param>
 public sealed record ReviewRunRequest(
     PeanutConfig Config,
     string ConfigRepo,
@@ -147,7 +151,8 @@ public sealed record ReviewRunRequest(
     Diff? Baseline = null,
     Func<string, CancellationToken, Task<Diff>>? PriorBaselineSource = null,
     Func<IReadOnlyList<DecisionId>, CancellationToken, Task<DecisionLibrary?>>? DecisionsSource = null,
-    TimeSpan? DecisionsBudget = null);
+    TimeSpan? DecisionsBudget = null,
+    TimeProvider? Time = null);
 
 /// <summary>
 /// The reusable review-orchestration shell: fold a config panel + an anchored PR (head SHA +
@@ -290,7 +295,8 @@ public static class ReviewRunner
             var sw = Stopwatch.StartNew();
             try
             {
-                return await TimeBox.RunAsync(token => ReviewOneAsync(persona, prior, token), budget, ct);
+                return await TimeBox.RunAsync(
+                    token => ReviewOneAsync(persona, prior, token), budget, ct, req.Time);
             }
             catch (TimeoutException)
             {
@@ -725,7 +731,8 @@ public static class ReviewRunner
 
         try
         {
-            var library = await TimeBox.RunAsync(t => req.DecisionsSource(cited, t), lookupBudget, token);
+            var library = await TimeBox.RunAsync(
+                t => req.DecisionsSource(cited, t), lookupBudget, token, req.Time);
             if (library is not null)
             {
                 log?.Invoke($"[{persona.Id}] code cites {cited.Count} decision(s); attaching them from " +
