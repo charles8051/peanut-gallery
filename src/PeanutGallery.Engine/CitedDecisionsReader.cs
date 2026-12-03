@@ -1,0 +1,162 @@
+using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using PeanutGallery.Core;
+
+namespace PeanutGallery.Engine;
+
+/// <summary>
+/// Reads the decision documents a turn's citations need, given two probes: one lists the markdown
+/// paths in the checkout, the other reads one path at a revision. The IO is the caller's - a
+/// checkout and the GitHub contents API on the CLI - and which docs to read next is
+/// <see cref="CitedDecisions.MissingDocIds"/>'s decision, so the shells cannot drift on it.
+///
+/// <para>The id-to-path index is built from the checkout, once per instance and only on the first
+/// call that carries a citation: a run whose code cites nothing never lists a file. Each cited doc
+/// is then read at <c>baseRevision</c> by the path the checkout gives it. A doc the pull request
+/// moved is not at that path on the base, so its id stays indexed and its decisions come out as
+/// not on the base revision. With no base revision (an offline run) the checkout is read instead,
+/// and the library says so.</para>
+///
+/// <para>Shared by every persona in a run, which call it concurrently: the index and every read
+/// are memoised, started on the run's token so one persona's deadline cannot cancel them for the
+/// others, and awaited on the caller's.</para>
+/// </summary>
+public sealed class CitedDecisionsReader
+{
+	/// <summary>Lists the markdown files in the checkout, as repo-relative paths with '/' separators.</summary>
+	private readonly Func<CancellationToken, Task<IReadOnlyList<string>>> _list;
+
+	/// <summary>One path's text at a revision (null = the checkout), or null when it is missing,
+	/// unreadable or over the shell's size cap.</summary>
+	private readonly Func<string, string?, CancellationToken, Task<string?>> _read;
+
+	private readonly string? _baseRevision;
+	private readonly Action<string>? _log;
+	private readonly CancellationToken _lifetime;
+	private readonly Lazy<Task<IReadOnlyDictionary<string, string>?>> _index;
+	private readonly ConcurrentDictionary<(string Path, string? Revision), Lazy<Task<string?>>> _reads = new();
+
+	public CitedDecisionsReader(
+		Func<CancellationToken, Task<IReadOnlyList<string>>> listMarkdown,
+		Func<string, string?, CancellationToken, Task<string?>> read,
+		string? baseRevision,
+		Action<string>? log = null,
+		CancellationToken lifetime = default)
+	{
+		ArgumentNullException.ThrowIfNull(listMarkdown);
+		ArgumentNullException.ThrowIfNull(read);
+		_list = listMarkdown;
+		_read = read;
+		_baseRevision = string.IsNullOrEmpty(baseRevision) ? null : baseRevision;
+		_log = log;
+		_lifetime = lifetime;
+		_index = new Lazy<Task<IReadOnlyDictionary<string, string>?>>(BuildIndexAsync);
+	}
+
+	/// <summary>
+	/// The library for <paramref name="cited"/>, or null when nothing is cited or the docs could
+	/// not be listed or read. Null costs the block and never the review: the failure is logged
+	/// here and the prompt is built as if no code cited anything.
+	/// </summary>
+	public async Task<DecisionLibrary?> ReadAsync(IReadOnlyList<DecisionId> cited, CancellationToken ct = default)
+	{
+		ArgumentNullException.ThrowIfNull(cited);
+		if (cited.Count == 0)
+		{
+			return null;
+		}
+
+		try
+		{
+			var index = await _index.Value.WaitAsync(ct);
+			if (index is null)
+			{
+				return null;
+			}
+
+			var docs = new SortedDictionary<string, DecisionDocument>(StringComparer.Ordinal);
+			var asked = new HashSet<string>(StringComparer.Ordinal);
+			while (true)
+			{
+				var library = Library(docs, index);
+
+				// Each round asks only for ids not asked before, so a doc that cannot be read ends
+				// the walk instead of being asked for forever.
+				var missing = CitedDecisions.MissingDocIds(cited, library).Where(asked.Add).ToList();
+				if (missing.Count == 0)
+				{
+					return library;
+				}
+
+				foreach (var docId in missing)
+				{
+					ct.ThrowIfCancellationRequested();
+					if (!index.TryGetValue(docId, out var path)
+						|| await ReadOnceAsync(path, _baseRevision).WaitAsync(ct) is not { } text)
+					{
+						continue;
+					}
+
+					// The path the checkout gives this id can hold a different doc on the base. That
+					// doc does not stand in for the cited one.
+					var doc = DecisionDocument.Parse(path, text);
+					if (string.Equals(doc.Id, docId, StringComparison.Ordinal))
+					{
+						docs[docId] = doc;
+					}
+				}
+			}
+		}
+		catch (Exception e) when (!ct.IsCancellationRequested)
+		{
+			_log?.Invoke($"[decisions] could not read the cited decision documents ({e.Message}); " +
+				"reviewing without them");
+			return null;
+		}
+	}
+
+	private DecisionLibrary Library(
+		SortedDictionary<string, DecisionDocument> docs, IReadOnlyDictionary<string, string> index) =>
+		new([.. docs.Values], [.. index.Keys], FromBaseRevision: _baseRevision is not null);
+
+	/// <summary>
+	/// Every doc id the checkout declares in frontmatter, to the path that declares it. Paths are
+	/// taken in ordinal order and the first to declare an id keeps it, so the index does not depend
+	/// on the order the filesystem lists them in. Null when the listing fails, which is logged once
+	/// and then answers every turn of the run.
+	/// </summary>
+	private async Task<IReadOnlyDictionary<string, string>?> BuildIndexAsync()
+	{
+		try
+		{
+			var paths = await _list(_lifetime);
+			var index = new SortedDictionary<string, string>(StringComparer.Ordinal);
+			foreach (var path in paths.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+			{
+				// Read at the checkout, whatever the base: the index is what the pull request's own
+				// tree declares, which is what lets a moved doc read as not on the base revision.
+				var text = await ReadOnceAsync(path, revision: null);
+				if (text is not null && DecisionDocument.Parse(path, text).Id is { } id)
+				{
+					index.TryAdd(id, path);
+				}
+			}
+
+			return index;
+		}
+		catch (Exception e) when (!_lifetime.IsCancellationRequested)
+		{
+			_log?.Invoke($"[decisions] could not list the repository's decision documents ({e.Message}); " +
+				"reviewing without them");
+			return null;
+		}
+	}
+
+	private Task<string?> ReadOnceAsync(string path, string? revision) =>
+		_reads.GetOrAdd((path, revision), key => new Lazy<Task<string?>>(
+			() => _read(key.Path, key.Revision, _lifetime))).Value;
+}

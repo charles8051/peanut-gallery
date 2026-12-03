@@ -1,0 +1,132 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using PeanutGallery.Core;
+using PeanutGallery.Engine;
+using Xunit;
+
+namespace PeanutGallery.Engine.Tests;
+
+/// <summary>
+/// End to end through <see cref="ReviewRunner"/>: the decisions a shell reads reach the persona's
+/// user turn, a turn that cites nothing never asks for them, and a source that fails costs the block
+/// and not the review.
+/// </summary>
+public class CitedDecisionsWiringTests
+{
+	private const string Repo = "acme-api";
+
+	private const string DecisionText = "Retries back off exponentially.";
+
+	private static PeanutConfig Config(ReviewTier tier = ReviewTier.Diff) => new(
+		Providers: [new ProviderConfig("openrouter", "https://x", "OPENROUTER_API_KEY")],
+		Personas:
+		[
+			new Persona("architect", "architect", "bugs", tier,
+				new ModelRef("openrouter", "some/model"), 0.2, "review it"),
+		],
+		Repos: [new RepoTarget(Repo, ".")],
+		Assignments: [new Assignment("architect", Repo)],
+		Verify: false);
+
+	private static readonly Diff Citing = Diff.Parse(
+		"diff --git a/Pay.cs b/Pay.cs\n--- a/Pay.cs\n+++ b/Pay.cs\n@@ -1,1 +1,1 @@\n"
+		+ "-retry();\n+retry(); // [[pay-adr/D3]]\n");
+
+	private static readonly Diff Plain = Diff.Parse(
+		"diff --git a/Pay.cs b/Pay.cs\n--- a/Pay.cs\n+++ b/Pay.cs\n@@ -1,1 +1,1 @@\n-retry();\n+retry(2);\n");
+
+	private static readonly DecisionLibrary Library = new(
+		[DecisionDocument.Parse("docs/pay.md", $"---\nid: pay-adr\n---\n\n## Decision 3 - Retry\n\n{DecisionText}\n")],
+		["pay-adr"]);
+
+	private sealed class Source(Func<DecisionLibrary?>? answer = null)
+	{
+		public List<IReadOnlyList<DecisionId>> Asked { get; } = [];
+
+		public Task<DecisionLibrary?> ReadAsync(IReadOnlyList<DecisionId> cited, CancellationToken ct)
+		{
+			Asked.Add(cited);
+			return Task.FromResult(answer is null ? Library : answer());
+		}
+	}
+
+	private sealed class Capturing : IReviewer
+	{
+		public ReviewRequest? First { get; private set; }
+
+		public Task<PersonaReview> ReviewAsync(ReviewTask task, CancellationToken ct = default) =>
+			Task.FromResult(new PersonaReview(task.Persona, task.Repo, []));
+
+		public Task<ModelReply> CompleteAsync(ReviewRequest request, string repoPath, CancellationToken ct = default)
+		{
+			First ??= request;
+			return Task.FromResult(ModelReply.Untracked("""{"summary":"s","findings":[]}"""));
+		}
+	}
+
+	private static async Task<(ReviewRunResult Run, Capturing Reviewer, List<string> Log)> RunAsync(
+		Diff diff, Source? source, ReviewTier tier = ReviewTier.Diff)
+	{
+		var reviewer = new Capturing();
+		var log = new List<string>();
+		var run = await ReviewRunner.RunAsync(
+			new ReviewRunRequest(
+				Config(tier), Repo, "sha1", [], (_, _) => Task.FromResult(diff), reviewer,
+				DecisionsSource: source is null ? null : source.ReadAsync),
+			log: m => { lock (log) { log.Add(m); } });
+		return (run, reviewer, log);
+	}
+
+	[Theory]
+	[InlineData(ReviewTier.Diff)]
+	[InlineData(ReviewTier.Agent)]
+	public async Task A_cited_decision_reaches_the_user_turn(ReviewTier tier)
+	{
+		var source = new Source();
+
+		var (_, reviewer, _) = await RunAsync(Citing, source, tier);
+
+		var cited = Assert.Single(source.Asked);
+		Assert.Equal([DecisionId.TryParse("pay-adr/D3")!], cited);
+		Assert.Contains(DecisionText, Msg.User(reviewer.First!));
+		Assert.DoesNotContain(DecisionText, Msg.System(reviewer.First!));
+	}
+
+	[Fact]
+	public async Task A_turn_that_cites_nothing_never_asks_and_sends_todays_request()
+	{
+		var source = new Source();
+
+		var (_, with, _) = await RunAsync(Plain, source);
+		var (_, without, _) = await RunAsync(Plain, source: null);
+
+		Assert.Empty(source.Asked);
+		Assert.Equal(
+			without.First!.Messages.Select(m => m.Content),
+			with.First!.Messages.Select(m => m.Content));
+	}
+
+	[Fact]
+	public async Task A_source_that_throws_costs_the_block_and_not_the_review()
+	{
+		var source = new Source(() => throw new InvalidOperationException("contents API down"));
+
+		var (run, reviewer, log) = await RunAsync(Citing, source);
+
+		Assert.Equal(PersonaOutcome.Reviewed, Assert.Single(run.Personas).Outcome);
+		Assert.DoesNotContain(DecisionText, Msg.User(reviewer.First!));
+		Assert.Contains(log, l => l.Contains("contents API down"));
+	}
+
+	[Fact]
+	public async Task A_null_library_sends_no_block()
+	{
+		var (run, reviewer, _) = await RunAsync(Citing, new Source(() => null));
+
+		Assert.Equal(PersonaOutcome.Reviewed, Assert.Single(run.Personas).Outcome);
+		Assert.DoesNotContain("cites documented design decisions", Msg.User(reviewer.First!));
+	}
+}

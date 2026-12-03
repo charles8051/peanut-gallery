@@ -115,4 +115,15 @@ public class CitedDecisionsWiringTests
 
 		public int GetHashCode(ReviewRequest obj) => obj.Messages.Count;
 	}
+
+	[Fact]
+	public void ReviewPlanner_hands_the_library_to_every_task()
+	{
+		var repo = TestData.FullConfig.Repos[0].Name;
+
+		var tasks = ReviewPlanner.Plan(TestData.FullConfig, repo, Citing, decisions: Library);
+
+		Assert.NotEmpty(tasks);
+		Assert.All(tasks, t => Assert.Contains(DecisionText, Msg.User(t.Request)));
+	}
 }

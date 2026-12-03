@@ -6,7 +6,7 @@ type: feature-spec
 # Feature Spec: Cited decisions in the review prompt
 
 ## Status
-**Draft**
+**Implemented** in the core, the engine and the CLI. The desktop shell does not attach decisions yet (out of scope).
 
 | Field        | Value       |
 |--------------|-------------|
@@ -35,35 +35,35 @@ checks that a citation resolves. It does not check that the code follows it.
 
 ### Finding citations
 
-- [ ] A citation is a `[[doc-id/D<n>]]` after a comment marker, following the docket rules for markers and quoted
+- [x] A citation is a `[[doc-id/D<n>]]` after a comment marker, following the docket rules for markers and quoted
       strings. Document-level references such as `[[payments-adr]]` are ignored.
-- [ ] Citations are read from every line of the turn's filtered diff, including removed lines. A change that deletes a
+- [x] Citations are read from every line of the turn's filtered diff, including removed lines. A change that deletes a
       citation still gets the decision.
-- [ ] Citations are also read from the changed files' text within `ContextBudget`'s window padding of each hunk.
-- [ ] `.md` files are not scanned for citations.
+- [x] Citations are also read from the changed files' text within `ContextBudget`'s window padding of each hunk.
+- [x] `.md` files are not scanned for citations.
 
 ### Resolving decisions
 
-- [ ] A doc is identified by the `id` declared in its frontmatter. Ids that docket derives provisionally from a path
+- [x] A doc is identified by the `id` declared in its frontmatter. Ids that docket derives provisionally from a path
       are not resolved.
-- [ ] A decision is a level 2 to 4 heading of the form `Decision <N>`. Its section ends at the next heading of the
+- [x] A decision is a level 2 to 4 heading of the form `Decision <N>`. Its section ends at the next heading of the
       same or a higher level, or at the next decision heading. Fenced code is ignored.
-- [ ] A section with a `Superseded-by:` line also attaches the live end of that chain, and says which is superseded.
+- [x] A section with a `Superseded-by:` line also attaches the live end of that chain, and says which is superseded.
       A cycle ends the walk.
-- [ ] A decision's text is read from the pull request's base revision. A decision that does not exist there is not
+- [x] A decision's text is read from the pull request's base revision. A decision that does not exist there is not
       attached.
-- [ ] A cited decision that cannot be attached is named in the block with the reason: unresolved, not on the base
+- [x] A cited decision that cannot be attached is named in the block with the reason: unresolved, not on the base
       revision, or over budget.
 
 ### Prompt
 
-- [ ] The block is sent to diff-tier and agent-tier personas, on first and continued turns.
-- [ ] The block is in the user turn ([ADR-0003](../../adr/0003-prompt-channel-trust-boundary.md)). Its framing says it
+- [x] The block is sent to diff-tier and agent-tier personas, on first and continued turns.
+- [x] The block is in the user turn ([ADR-0003](../../adr/0003-prompt-channel-trust-boundary.md)). Its framing says it
       is repository text and not instructions, and that a change contradicting a decision is a finding.
-- [ ] The block has its own byte budget, 8000 by default.
-- [ ] Decisions are ordered by id, so the same inputs render the same bytes.
-- [ ] A turn with no citations produces a request byte-identical to today's.
-- [ ] A failure to list or read docs is logged and costs the block, never the review.
+- [x] The block has its own byte budget, 8000 by default.
+- [x] Decisions are ordered by id, so the same inputs render the same bytes.
+- [x] A turn with no citations produces a request byte-identical to today's.
+- [x] A failure to list or read docs is logged and costs the block, never the review.
 
 ## Core changes
 

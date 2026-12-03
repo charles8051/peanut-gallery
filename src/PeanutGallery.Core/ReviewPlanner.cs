@@ -13,7 +13,8 @@ namespace PeanutGallery.Core;
 public static class ReviewPlanner
 {
 	public static IReadOnlyList<ReviewTask> Plan(
-		PeanutConfig config, string repoName, Diff diff, RepoConventions? conventions = null)
+		PeanutConfig config, string repoName, Diff diff, RepoConventions? conventions = null,
+		DecisionLibrary? decisions = null)
 	{
 		var repo = config.FindRepo(repoName);
 		if (repo is null)
@@ -35,7 +36,7 @@ public static class ReviewPlanner
 				continue; // dangling assignment; ConfigValidation surfaces it separately.
 			}
 
-			tasks.Add(new ReviewTask(persona, repo, PromptAssembly.Build(persona, repo, diff, conventions)));
+			tasks.Add(new ReviewTask(persona, repo, PromptAssembly.Build(persona, repo, diff, conventions, decisions)));
 		}
 
 		return tasks;

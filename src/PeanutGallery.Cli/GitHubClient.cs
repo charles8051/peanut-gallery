@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Text;
@@ -144,6 +145,37 @@ internal sealed class GitHubClient : IDisposable
 		using var resp = await _http.SendAsync(req, ct);
 		await EnsureOk(resp, "compare commits", ct);
 		return await resp.Content.ReadAsStringAsync(ct);
+	}
+
+	/// <summary>
+	/// One file's raw bytes at <paramref name="gitRef"/> from the contents API, or null when the
+	/// path does not exist there. Every path segment and the ref are escaped: the path comes from
+	/// the checkout of the pull request under review, so it is only a path by convention, and
+	/// interpolated raw it could name a different endpoint. A file GitHub says is larger than
+	/// <paramref name="maxBytes"/> is not downloaded, and answers null as a missing one does.
+	/// </summary>
+	public async Task<byte[]?> GetFileBytesAsync(
+		string owner, string repo, string path, string gitRef, long maxBytes, CancellationToken ct = default)
+	{
+		var escapedPath = string.Join('/', path.Split('/').Select(Uri.EscapeDataString));
+		using var req = new HttpRequestMessage(
+			HttpMethod.Get, $"repos/{owner}/{repo}/contents/{escapedPath}?ref={Uri.EscapeDataString(gitRef)}");
+		req.Headers.Accept.Clear();
+		req.Headers.Accept.ParseAdd("application/vnd.github.raw");
+		using var resp = await _http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, ct);
+		if (resp.StatusCode == System.Net.HttpStatusCode.NotFound)
+		{
+			return null;
+		}
+
+		await EnsureOk(resp, $"fetch {path}", ct);
+		if (resp.Content.Headers.ContentLength > maxBytes)
+		{
+			return null;
+		}
+
+		var bytes = await resp.Content.ReadAsByteArrayAsync(ct);
+		return bytes.Length > maxBytes ? null : bytes;
 	}
 
 	/// <summary>
