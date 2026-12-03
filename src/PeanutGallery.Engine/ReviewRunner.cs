@@ -1171,7 +1171,7 @@ public static class ReviewRunner
         var marker = CommentRenderer.Marker(personaId);
         foreach (var c in StateComments(existing))
         {
-            if (c.Body.Contains(marker, StringComparison.Ordinal))
+            if (CommentSync.IsMarked(c.Body, marker))
             {
                 return c.Body;
             }

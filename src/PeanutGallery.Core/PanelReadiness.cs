@@ -131,7 +131,7 @@ public sealed record PanelReadiness(
 		string? panel = null;
 		foreach (var body in commentBodies)
 		{
-			if (!string.IsNullOrEmpty(body) && body.Contains(marker, StringComparison.Ordinal))
+			if (!string.IsNullOrEmpty(body) && CommentSync.IsMarked(body, marker))
 			{
 				panel = body;
 				break;

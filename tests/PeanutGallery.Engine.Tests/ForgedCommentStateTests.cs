@@ -210,6 +210,27 @@ public class ForgedCommentStateTests
         Assert.True(PanelCodec.Carries(body, PanelCodec.Extract(architectBody)!));
     }
 
+    [Fact]
+    public async Task A_comment_quoting_another_persona_s_marker_is_not_that_persona_s_comment()
+    {
+        // architect reviewed this head; its review text quotes sql-injection's marker in a code span.
+        // sql-injection has no comment of its own and must review.
+        var architectRun = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Fixed, null, "architect"), Repo, "sha1", [], Delta,
+            new CountingReviewer(OneFinding)));
+        var body = architectRun.RenderedBodies[0];
+        var nl = body.IndexOf('\n');
+        var quoting = body[..nl] + "\n- quoted: `" + CommentRenderer.Marker("sql-injection") + "`" + body[nl..];
+
+        var reviewer = new CountingReviewer(OneFinding);
+        var run = await ReviewRunner.RunAsync(new ReviewRunRequest(
+            Config(CommentMode.PerPersona, PanelMode.Fixed, null, "architect", "sql-injection"), Repo, "sha1",
+            [Ours(1, quoting)], Delta, reviewer));
+
+        Assert.Equal(1, reviewer.Calls);
+        Assert.Equal(1, run.Unchanged); // architect only
+    }
+
     // ---- a forged session ----
 
     /// <summary>
