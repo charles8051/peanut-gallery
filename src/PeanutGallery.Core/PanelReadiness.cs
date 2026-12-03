@@ -32,9 +32,9 @@ public enum PanelArrival
 }
 
 /// <summary>
-/// What a settled panel says about the commit, as a caller acts on it. <c>await-review</c>'s exit
-/// code and the commit-status gate both read this one value, so the two cannot disagree about what
-/// a clean review is.
+/// What a settled panel says about the commit, as a caller acts on it. The commit-status gate
+/// (<see cref="ReviewGate"/>) maps it to a state, so there is one definition of what a clean
+/// review is.
 /// </summary>
 public enum ReviewVerdict
 {
@@ -66,8 +66,8 @@ public enum ReviewVerdict
 /// in progress, and it has no reviewer-by-reviewer detail. The blob is the same fact as structured
 /// data, and it is what the review itself reads back on the next turn.</para>
 ///
-/// <para>Pure by construction — it is handed comment bodies and a SHA. The polling, the clock and
-/// the HTTP belong to the shell that calls it.</para>
+/// <para>Pure by construction — it is handed comment bodies and a SHA. Any fetching belongs to the
+/// shell that calls it.</para>
 /// </summary>
 /// <param name="Reviewers">How many personas carry a session in the panel's blob.</param>
 /// <param name="ReviewersAtHead">How many of them last reviewed <c>headSha</c>. Fewer than

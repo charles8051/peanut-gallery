@@ -5,8 +5,8 @@ using Xunit;
 namespace PeanutGallery.Core.Tests;
 
 /// <summary>
-/// The commit status a required check reads. Success has to mean what <c>await-review</c>'s exit 0
-/// means: the whole panel reported this commit and found nothing. Every other shape holds the merge.
+/// The commit status a required check reads. Success has to mean a clean review: the whole panel
+/// reported this commit and found nothing. Every other shape holds the merge.
 /// </summary>
 public class ReviewGateTests
 {
@@ -82,7 +82,7 @@ public class ReviewGateTests
 
 	/// <summary>
 	/// Every reviewer failed on the first turn, so the published blob carries no session. Zero of
-	/// zero at head is not agreement; await-review exits 4 on this shape and the gate must not pass it.
+	/// zero at head is not agreement: nothing reviewed the commit, so the gate must not pass it.
 	/// </summary>
 	[Fact]
 	public void A_panel_whose_every_reviewer_failed_does_not_pass()

@@ -99,8 +99,9 @@ public static class PanelCommentRenderer
 
 	/// <summary>
 	/// The exact line a panel with nothing to report renders. Public because it is the signal a
-	/// polling consumer (<c>await-review</c>) reads to tell a clean review from one carrying
-	/// findings, and a literal on the reading side would be free to drift from the one written here.
+	/// reader of the panel body (<see cref="ReportsNoFindings"/>, and the tests) uses to tell a
+	/// clean review from one carrying findings, and a literal on the reading side would be free to
+	/// drift from the one written here.
 	/// </summary>
 	public const string NoFindingsLine = "_No findings._";
 

@@ -25,7 +25,7 @@ Auto-merge then waits until the panel has reported the head commit with nothing 
 | Project / area              | Change type |
 |-----------------------------|-------------|
 | `PeanutGallery.Core`        | `ReviewGate`, `CommitStatus`, `CommitState`; `ReviewVerdict` and `PanelReadiness.Verdict` |
-| `PeanutGallery.Cli`         | `review-pr` posts the status; `await-review` exits on `PanelReadiness.Verdict`; `GitHubClient.SetCommitStatusAsync` |
+| `PeanutGallery.Cli`         | `review-pr` posts the status; `GitHubClient.SetCommitStatusAsync` |
 | `PeanutGallery.Engine`      | none |
 | Action (`action.yml`)       | `commit-status` input, mapped to `PG_COMMIT_STATUS` |
 
@@ -38,8 +38,8 @@ Auto-merge then waits until the panel has reported the head commit with nothing 
 - [x] Updated by `issue_comment` runs, so a finding withdrawn in conversation clears it.
 - [x] A skip label or marker posts `success`. A skipped draft posts `pending`.
 - [x] A fork refusal and a superseded run post nothing.
-- [x] `await-review` and the gate derive their outcome from the same `ReviewVerdict`.
-- [x] The documented way to wait on the review. `await-review` is deprecated in its favour (#73).
+- [x] The documented way to wait on the review: require the `peanut-gallery` context and let
+      branch protection do the waiting (#73).
 
 ## Why a status and not the job's check run
 
@@ -106,8 +106,8 @@ the push's waiting run, then skip, leaving the new head with no status
 group of their own. The action refuses them and writes nothing, so they need no ordering.
 A comment that is admitted and replaces a waiting push run loses nothing: the head moved,
 so the comment run reviews it in full and posts the status for it. Its `review` check run
-belongs to the default branch, though, so the head gets none: the deprecated `await-review`,
-which waits on that check, can time out even though the review landed. The status is unaffected.
+belongs to the default branch, though, so the head gets no check run from it. The status is
+unaffected, which is why the gate is a status and not that check.
 
 `action.yml` pins a prebuilt image, and the pin can only name a build of an earlier commit.
 The commit that adds the input therefore pins an image that ignores it. The input takes
@@ -135,5 +135,4 @@ appears and the merge stays blocked.
 | Type | Link |
 |------|------|
 | Docs index | [`docs/INDEX.md`](../../INDEX.md) |
-| The deprecated waiter that shares the verdict | [`await-review/spec.md`](../await-review/spec.md) |
 | Degraded panels | [`degraded-panel-visibility/spec.md`](../degraded-panel-visibility/spec.md) |
