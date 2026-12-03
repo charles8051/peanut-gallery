@@ -61,7 +61,8 @@ per persona, and its output arrives in the conversation as text the author contr
 ## Decision 2: `"tier": "agent"` keeps working for one minor release, then is rejected
 
 For one minor release, a config or persona file that sets `"tier": "agent"` decodes to the diff tier, and `validate`
-reports a warning naming the persona. The review runs. The release after that removes `ReviewTier.Agent`, and
+reports a warning naming the persona. A review run prints the same warning in its log, so an operator who never runs
+`validate` still sees it. The review runs. The release after that removes `ReviewTier.Agent`, and
 `"tier": "agent"` becomes a validation error.
 
 The action is public, so a config outside this repository may set the field. A silent change of meaning would be

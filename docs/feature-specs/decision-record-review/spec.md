@@ -86,10 +86,10 @@ Built only if phase 2 shows the phase 1 reviewer finds planted defects that the 
 
 - [ ] The record persona's first turn carries, in the user turn, the title and status of every decision in the
       repository and the full text of decisions the changed record relates to or cites, within the cited-decisions
-      block's byte budget. Full texts are fitted first, then the title-and-status list, ordered by decision id. A
-      decision whose text does not fit is named with its title and status, as [[cited-decisions]] names an
-      over-budget decision. When the list itself does not fit, it is cut at the budget and the block states how many
-      decisions were left out.
+      block's byte budget, in this order: the full texts that fit; the title and status of each related or cited
+      decision whose text did not fit, as [[cited-decisions]] names an over-budget decision; then the title-and-status
+      list of every other decision, ordered by decision id. Only that last list is cut when the budget runs out, and
+      the block states how many decisions it left out.
 - [ ] The decision reader is the one [[cited-decisions]] builds. The two features share it.
 - [ ] Where the repository runs docket, `docket delta` output is attached as well. Its limit is stated in the block:
       a body rewrite under the same title is not reported.
