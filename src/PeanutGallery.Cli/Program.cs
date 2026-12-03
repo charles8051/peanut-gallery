@@ -40,7 +40,6 @@ internal static class Program
 				"plan" => Commands.Plan(a),
 				"review" => await Commands.ReviewAsync(a),
 				"review-pr" => await Commands.ReviewPrAsync(a),
-				"await-review" => await Commands.AwaitReviewAsync(a),
 				"metrics" => await Commands.MetricsAsync(a),
 				_ => Unknown(verb),
 			};

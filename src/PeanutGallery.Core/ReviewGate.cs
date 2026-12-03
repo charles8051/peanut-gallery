@@ -34,8 +34,9 @@ public sealed record CommitStatus(CommitState State, string Description)
 /// reaches the PR head, and a finding withdrawn in conversation could not clear a check that only
 /// the <c>pull_request</c> run owns. A status posted by SHA can be updated from either trigger.</para>
 ///
-/// <para>Success is only ever the verdict <see cref="ReviewVerdict.Clean"/>, the same one
-/// <c>await-review</c> exits 0 on.</para>
+/// <para>Success is the verdict <see cref="ReviewVerdict.Clean"/>, where the whole panel reported
+/// this commit and found nothing, or <see cref="Skipped"/>, where the PR opted out of review.
+/// Green means the PR may merge, not that the panel reviewed it.</para>
 /// </summary>
 public static class ReviewGate
 {

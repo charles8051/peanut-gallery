@@ -12,14 +12,6 @@ using PeanutGallery.Core;
 namespace PeanutGallery.Cli;
 
 /// <summary>
-/// One status check on a commit, as <c>await-review</c> needs to read it. <paramref name="Status"/>
-/// is "queued" / "in_progress" / "completed"; <paramref name="Conclusion"/> is null until it is.
-/// Both are carried because they answer different questions, and conflating them is the bug that
-/// makes a naive waiter useless: a check that does not exist yet also has no conclusion.
-/// </summary>
-internal sealed record CheckRun(string Name, string Status, string? Conclusion);
-
-/// <summary>
 /// GitHub refused a diff as too large (<see cref="DiffLimit.IsTooLarge"/>). Still a
 /// <see cref="CliError"/>, so a caller that does not handle it fails exactly as before.
 /// </summary>
@@ -61,41 +53,6 @@ internal sealed class GitHubClient : IDisposable
 		await EnsureOk(resp, "fetch PR", ct);
 		return PullRequestInfo.Parse(await resp.Content.ReadAsStringAsync(ct));
 	}
-
-	/// <summary>
-	/// The check runs GitHub currently has for a commit. An empty list is a real answer — right
-	/// after a push the workflow has not registered its check yet — and is why <c>await-review</c>
-	/// waits for the check to APPEAR before it waits for it to finish.
-	/// </summary>
-	public async Task<IReadOnlyList<CheckRun>> ListCheckRunsAsync(string owner, string repo, string sha, CancellationToken ct = default)
-	{
-		using var resp = await _http.GetAsync($"repos/{owner}/{repo}/commits/{sha}/check-runs?per_page=100", ct);
-		await EnsureOk(resp, "list check runs", ct);
-		using var doc = JsonDocument.Parse(await resp.Content.ReadAsStringAsync(ct));
-
-		var runs = new List<CheckRun>();
-		if (doc.RootElement.ValueKind == JsonValueKind.Object
-			&& doc.RootElement.TryGetProperty("check_runs", out var arr)
-			&& arr.ValueKind == JsonValueKind.Array)
-		{
-			foreach (var el in arr.EnumerateArray())
-			{
-				runs.Add(new CheckRun(
-					Text(el, "name"),
-					Text(el, "status"),
-					el.TryGetProperty("conclusion", out var c) && c.ValueKind == JsonValueKind.String
-						? c.GetString()
-						: null));
-			}
-		}
-
-		return runs;
-	}
-
-	private static string Text(JsonElement el, string name) =>
-		el.TryGetProperty(name, out var v) && v.ValueKind == JsonValueKind.String
-			? v.GetString() ?? string.Empty
-			: string.Empty;
 
 	/// <summary>
 	/// Unified diff between two commit-ishes (base...head) — the delta since the last review.

@@ -45,7 +45,6 @@ Templates to copy: [`templates/feature-spec.md`](templates/feature-spec.md),
 | How do we know how the panel is performing over time (flake/refute/cost)? | [`feature-specs/run-metrics/spec.md`](feature-specs/run-metrics/spec.md) |
 | How does a degraded (partial) review become visible at decision time / block a gate? | [`feature-specs/degraded-panel-visibility/spec.md`](feature-specs/degraded-panel-visibility/spec.md) |
 | How does a review hold auto-merge until it is clean? How do I wait on the review? | [`feature-specs/commit-status-gate/spec.md`](feature-specs/commit-status-gate/spec.md) |
-| What did the deprecated `await-review` command do, and what replaces it? | [`feature-specs/await-review/spec.md`](feature-specs/await-review/spec.md) |
 | How long may a review run, and how is the reasoning-runaway flake bounded? | [`feature-specs/review-budget/spec.md`](feature-specs/review-budget/spec.md) |
 | Do reviewers respond to author comments? | [`feature-specs/conversational-reviewer/spec.md`](feature-specs/conversational-reviewer/spec.md) |
 | What does a comment cost, and how do I make it cost less? | [`feature-specs/conversation-modes/spec.md`](feature-specs/conversation-modes/spec.md) |
