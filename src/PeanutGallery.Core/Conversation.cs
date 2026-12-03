@@ -185,6 +185,42 @@ public sealed record ReconcileVerdicts(IReadOnlyList<string> Withdrawn, IReadOnl
 	public static ReconcileVerdicts Empty { get; } = new([], []);
 
 	public bool IsEmpty => Withdrawn.Count == 0 && Resolved.Count == 0;
+
+	/// <summary>
+	/// These verdicts cut down to titles that actually came off a board (<paramref name="removed"/>,
+	/// from <see cref="Reconciliation.Apply"/> across the panel). A title no persona held changed
+	/// nothing, so it must not be disclosed as withdrawn or resolved. Matching is trimmed and
+	/// case-insensitive; each title is kept once, as the session spelled it.
+	/// </summary>
+	public ReconcileVerdicts ScopedTo(IEnumerable<string> removed)
+	{
+		var own = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var t in removed)
+		{
+			var key = t.Trim();
+			if (key.Length > 0)
+			{
+				own.TryAdd(key, key);
+			}
+		}
+
+		return new ReconcileVerdicts(Keep(Withdrawn, own), Keep(Resolved, own));
+	}
+
+	private static IReadOnlyList<string> Keep(IReadOnlyList<string> titles, Dictionary<string, string> own)
+	{
+		var kept = new List<string>();
+		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var t in titles)
+		{
+			if (own.TryGetValue(t.Trim(), out var title) && seen.Add(title))
+			{
+				kept.Add(title);
+			}
+		}
+
+		return kept;
+	}
 }
 
 /// <summary>

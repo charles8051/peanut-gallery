@@ -23,6 +23,9 @@ public static class SessionCommentRenderer
 		Persona persona, ReviewSession prior, SessionUpdate update, string headSha,
 		GateResult? gate = null, VerificationResult? verification = null)
 	{
+		// Verdicts only on this session's own open findings, so a first turn shows none (#112).
+		update = update.ScopedTo(prior);
+
 		var sb = new StringBuilder();
 		sb.Append(CommentRenderer.Marker(persona.Id)).Append('\n');
 		sb.Append("### ").Append(ModelText.Inline(persona.Name)).Append(" — `").Append(persona.Model).Append("`\n");

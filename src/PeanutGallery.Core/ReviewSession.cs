@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 
 namespace PeanutGallery.Core;
@@ -50,7 +51,46 @@ public sealed record SessionUpdate(
 	string Summary,
 	IReadOnlyList<Finding> Findings,
 	IReadOnlyList<string> Resolved,
-	IReadOnlyList<string> Withdrawn);
+	IReadOnlyList<string> Withdrawn)
+{
+	/// <summary>
+	/// This update with <see cref="Resolved"/> and <see cref="Withdrawn"/> cut down to titles of
+	/// <paramref name="prior"/>'s own open findings. A reviewer can only resolve or withdraw what it
+	/// raised: the model sees other reviewers' findings in the conversation and may name one, and
+	/// that title must not be reported or counted as this session's verdict. A first turn has no
+	/// open findings, so both lists come back empty. Titles match on the session's key (trimmed,
+	/// case-insensitive) and are returned as the session spelled them, once each. Idempotent.
+	/// </summary>
+	public SessionUpdate ScopedTo(ReviewSession prior)
+	{
+		var own = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var f in prior.OpenFindings)
+		{
+			var key = f.Title.Trim();
+			if (key.Length > 0)
+			{
+				own.TryAdd(key, key);
+			}
+		}
+
+		return this with { Resolved = Keep(Resolved, own), Withdrawn = Keep(Withdrawn, own) };
+	}
+
+	private static IReadOnlyList<string> Keep(IReadOnlyList<string> titles, Dictionary<string, string> own)
+	{
+		var kept = new List<string>();
+		var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+		foreach (var t in titles)
+		{
+			if (own.TryGetValue(t.Trim(), out var title) && seen.Add(title))
+			{
+				kept.Add(title);
+			}
+		}
+
+		return kept;
+	}
+}
 
 /// <summary>
 /// The outcome of reading one turn's reply. The distinction this type exists to make:
