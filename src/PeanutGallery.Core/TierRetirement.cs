@@ -28,9 +28,22 @@ public static class TierRetirement
 	/// </summary>
 	public static bool IsAgent(string? value) =>
 		value?.Trim() is { } v
-			&& (string.Equals(v, AgentName, StringComparison.OrdinalIgnoreCase) || v == AgentOrdinalText);
+			&& (string.Equals(v, AgentName, StringComparison.OrdinalIgnoreCase) || OrdinalOf(v) == AgentOrdinal);
 
-	private static readonly string AgentOrdinalText = AgentOrdinal.ToString(System.Globalization.CultureInfo.InvariantCulture);
+	/// <summary>
+	/// The tier ordinal a numeric string spells, or null. Accepts what the enum converter this
+	/// replaced accepted for a number: an optional sign, leading zeros, surrounding white space.
+	/// </summary>
+	public static int? OrdinalOf(string? value) =>
+		int.TryParse(
+			value,
+			System.Globalization.NumberStyles.AllowLeadingSign
+				| System.Globalization.NumberStyles.AllowLeadingWhite
+				| System.Globalization.NumberStyles.AllowTrailingWhite,
+			System.Globalization.CultureInfo.InvariantCulture,
+			out var n)
+			? n
+			: null;
 
 	/// <summary>
 	/// Ids of the personas in a config document whose <c>tier</c> is the retired agent tier, in

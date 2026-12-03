@@ -34,6 +34,10 @@ public class RetiredTierDecodeTests
     [InlineData("0")]
     [InlineData("\"0\"")]
     [InlineData("\" 0 \"")]
+    [InlineData("\"01\"")]
+    [InlineData("\"+1\"")]
+    [InlineData("\"00\"")]
+    [InlineData("\"-0\"")]
     public void Every_accepted_tier_decodes_to_diff_in_a_config(string tier) =>
         Assert.All(ConfigCodec.Parse(Config(tier)).Personas, p => Assert.Equal(ReviewTier.Diff, p.Tier));
 
@@ -67,6 +71,8 @@ public class RetiredTierDecodeTests
     [InlineData("\"agent\"")]
     [InlineData("1")]
     [InlineData("\"1\"")]
+    [InlineData("\"01\"")]
+    [InlineData("\"+1\"")]
     public void Decode_names_the_personas_that_set_agent(string tier)
     {
         var (config, agentTier) = ConfigCodec.Decode(Config(tier));

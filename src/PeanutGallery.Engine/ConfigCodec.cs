@@ -90,7 +90,7 @@ public static class ConfigCodec
             writer.WriteStringValue("diff");
 
         private static bool IsDiff(string s) =>
-            s == "0" || string.Equals(s, "diff", StringComparison.OrdinalIgnoreCase);
+            TierRetirement.OrdinalOf(s) == 0 || string.Equals(s, "diff", StringComparison.OrdinalIgnoreCase);
 
         private static string ReaderText(ref Utf8JsonReader reader) => reader.TokenType switch
         {
